@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.112802</div>
+<div class="sub">Specification edition 2026.112803</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.112802</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.112803</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -486,7 +486,9 @@ the language's own functions, and <code>--doc --find WORD…</code> the items wh
 every word. A program's own
 item takes precedence over an imported one of the same name (§17): a <code>struct Vec</code> or <code>fn min</code> beside
 <code>import std;</code> hides <code>std</code>'s silently; <code>--warn-shadow</code>, given first, makes <code>cobc</code> note each such
-name on standard error, with its file and line, and otherwise behave as before.</p>
+name on standard error, with its file and line, and otherwise behave as before. It notes too each variant of
+an enum of the program named <code>None</code>, <code>Some</code>, <code>Ok</code> or <code>Err</code>, which written bare is the program's own (<code>Option::None</code>
+and <code>Result::Ok(x)</code> name <code>std</code>'s).</p>
 <p>There is no project file and no build step besides these commands. A program that
 spans several files names them itself: <code>module parser &quot;./parser.cb&quot;;</code> loads a file as a module, its
 path relative to the file that says so (§17), and <code>extern &quot;./fast.c&quot;;</code> or <code>extern &quot;z&quot;;</code> links C code
@@ -614,9 +616,11 @@ and <code>cb_frame_push</code>, <code>cb_stmt_push</code> and their <code>_pop</
 destructors at scope end). A check the compiler has proved can never fail is simply absent.</p>
 <p>Each line of C made from one of your statements is preceded by a directive such as
 <code>#line 7 &quot;prog.cb&quot;</code>, which tells the C compiler which line of your file the next line of C came
-from. The C compiler's own messages, a debugger and a sanitizer then name <code>prog.cb:7</code> rather than a
-line of <code>prog.c</code>; code made for <code>std</code> keeps the C file's own numbering. <code>cobc --no-line-directives</code>
-leaves the directives out, for reading the C on its own terms.</p>
+from. Only a function's first directive, and one where the file changes, names the file; the others
+are <code>#line 8</code>, <code>#line 9</code>, …, which keep the file the C compiler already has. The C compiler's own
+messages, a debugger and a sanitizer then name <code>prog.cb:7</code> rather than a line of <code>prog.c</code>; code made
+for <code>std</code> keeps the C file's own numbering. <code>cobc --no-line-directives</code> leaves the directives out, for
+reading the C on its own terms.</p>
 <h4>What you can do with it</h4>
 <ul>
 <li><strong>Read it</strong> to see how a construct is compiled, which checks a loop costs, or why one way of writing it is faster than another. <a href="#perf">Performance</a> (chapter P) collects what such reading and measuring found.</li>
@@ -980,7 +984,9 @@ page.</p>
 <p><code>cobc --explain --check tour.cb</code> adds the registry's whole entry: the rule of the
 specification that rejected the program, the invariant it protects, what it required and what it
 observed, and the examples that show it. <code>cobc --explain --run prog.cb</code> shows a fault during the run
-that way too, as does a compiled program run with <code>COBALTC_EXPLAIN=1</code> in its environment.</p>
+that way too, as does a compiled program run with <code>COBALTC_EXPLAIN=1</code> in its environment. A warning
+(<code>warning[diag.…]</code>, for a program that is accepted but probably not what was meant) is shown like an
+error, with its source line and a caret, and <code>--explain</code> adds its entry as well.</p>
 <p>A line that begins <code>internal error in cobc:</code> is not about your program: it is a bug
 in the tool, which exits with status 4 and names the place in its own source. Please report it with
 the program that caused it.</p>
@@ -6863,7 +6869,8 @@ Deadlock section).</p>
 <code>Ok(Some(v))</code> a value, <code>Ok(None)</code> nothing there, <code>Err(())</code> closed and empty — three answers, because a
 loop that also watches a socket or <code>interrupt_requested()</code> must tell "nothing yet" from "the
 senders are done". <code>Channel::recv_timeout_ms(&amp;ch, ms)</code> waits at most <code>ms</code> milliseconds for the same
-three answers. <code>cpu_count()</code> is how many threads the machine runs at once, the size to give a pool.</p>
+three answers, taking a value as soon as it is sent, as <code>recv</code> does. <code>Channel::new(cap)</code> makes no
+room up front: the queue grows as values are queued, so a large <code>cap</code> costs nothing until used. <code>cpu_count()</code> is how many threads the machine runs at once, the size to give a pool.</p>
 <h3>Owning a share: <code>Arc</code></h3>
 <p>Everything above shares by reference, and a reference does not outlive its frame: a function that
 spawns a worker over a local counter and returns the handle is refused (<code>diag.reference-escapes-scope</code>,
@@ -8024,7 +8031,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><a href="#stdref-std-text-ParseError"><code>ParseError</code></a>, <code class="priv">Parts</code>, <a href="#stdref-std-text-String"><code>String</code></a>, <a href="#stdref-std-text-StringView"><code>StringView</code></a>, <a href="#stdref-std-text-Utf8Error"><code>Utf8Error</code></a></td></tr>
-<tr><td>Functions</td><td><a href="#stdref-std-text-ascii_is_alnum"><code>ascii_is_alnum</code></a>, <a href="#stdref-std-text-ascii_is_alpha"><code>ascii_is_alpha</code></a>, <a href="#stdref-std-text-ascii_is_digit"><code>ascii_is_digit</code></a>, <a href="#stdref-std-text-ascii_is_lower"><code>ascii_is_lower</code></a>, <a href="#stdref-std-text-ascii_is_space"><code>ascii_is_space</code></a>, <a href="#stdref-std-text-ascii_is_upper"><code>ascii_is_upper</code></a>, <a href="#stdref-std-text-ascii_to_lower"><code>ascii_to_lower</code></a>, <a href="#stdref-std-text-ascii_to_upper"><code>ascii_to_upper</code></a>, <code class="priv">byte_index_from</code>, <code class="priv">parse_bytes</code>, <code class="priv">space_run_end</code>, <a href="#stdref-std-text-sprintf"><code>sprintf</code><sup class="nat">n</sup></a>, <code class="priv">utf8_error_at</code></td></tr>
+<tr><td>Functions</td><td><a href="#stdref-std-text-ascii_is_alnum"><code>ascii_is_alnum</code></a>, <a href="#stdref-std-text-ascii_is_alpha"><code>ascii_is_alpha</code></a>, <a href="#stdref-std-text-ascii_is_digit"><code>ascii_is_digit</code></a>, <a href="#stdref-std-text-ascii_is_lower"><code>ascii_is_lower</code></a>, <a href="#stdref-std-text-ascii_is_space"><code>ascii_is_space</code></a>, <a href="#stdref-std-text-ascii_is_upper"><code>ascii_is_upper</code></a>, <a href="#stdref-std-text-ascii_to_lower"><code>ascii_to_lower</code></a>, <a href="#stdref-std-text-ascii_to_upper"><code>ascii_to_upper</code></a>, <code class="priv">byte_index_from</code>, <code class="priv">invisible_char</code>, <code class="priv">invisible_name</code>, <code class="priv">parse_bytes</code>, <code class="priv">space_run_end</code>, <a href="#stdref-std-text-sprintf"><code>sprintf</code><sup class="nat">n</sup></a>, <code class="priv">utf8_code_point</code>, <code class="priv">utf8_error_at</code></td></tr>
 <tr><td><code>Utf8Error::</code></td><td><a href="#stdref-std-text-Utf8Error-text"><code>text</code></a></td></tr>
 <tr><td><code>ParseError::</code></td><td><a href="#stdref-std-text-ParseError-describe"><code>describe</code></a>, <a href="#stdref-std-text-ParseError-text"><code>text</code></a></td></tr>
 <tr><td><code>String::</code></td><td><a href="#stdref-std-text-String-append"><code>append</code></a>, <code class="priv">append_str</code>, <code class="priv">append_string</code>, <code class="priv">append_text</code>, <code class="priv">append_view</code>, <a href="#stdref-std-text-String-appendf"><code>appendf</code><sup class="nat">n</sup></a>, <code class="priv">as_bytes</code>, <a href="#stdref-std-text-String-as_view"><code>as_view</code></a>, <a href="#stdref-std-text-String-char_count"><code>char_count</code></a>, <a href="#stdref-std-text-String-chars"><code>chars</code></a>, <a href="#stdref-std-text-String-clear"><code>clear</code></a>, <a href="#stdref-std-text-String-clone"><code>clone</code></a>, <a href="#stdref-std-text-String-code_point"><code>code_point</code></a>, <a href="#stdref-std-text-String-contains"><code>contains</code></a>, <a href="#stdref-std-text-String-copy"><code>copy</code></a>, <code class="priv">copy_str</code>, <a href="#stdref-std-text-String-ends_with"><code>ends_with</code></a>, <code class="priv">eq</code>, <a href="#stdref-std-text-String-eq_str"><code>eq_str</code></a>, <a href="#stdref-std-text-String-eq_view"><code>eq_view</code></a>, <a href="#stdref-std-text-String-find"><code>find</code></a>, <a href="#stdref-std-text-String-from_c"><code>from_c</code></a>, <a href="#stdref-std-text-String-from_str"><code>from_str</code></a>, <a href="#stdref-std-text-String-from_utf8"><code>from_utf8</code></a>, <a href="#stdref-std-text-String-from_view"><code>from_view</code></a>, <a href="#stdref-std-text-String-into_bytes"><code>into_bytes</code></a>, <a href="#stdref-std-text-String-join"><code>join</code></a>, <a href="#stdref-std-text-String-len"><code>len</code></a>, <code class="priv">less</code>, <a href="#stdref-std-text-String-lines"><code>lines</code></a>, <a href="#stdref-std-text-String-new"><code>new</code></a>, <a href="#stdref-std-text-String-parse"><code>parse</code></a>, <code class="priv">part</code>, <a href="#stdref-std-text-String-push_ascii"><code>push_ascii</code></a>, <a href="#stdref-std-text-String-push_code_point"><code>push_code_point</code></a>, <a href="#stdref-std-text-String-replace"><code>replace</code></a>, <a href="#stdref-std-text-String-reserve"><code>reserve</code></a>, <code class="priv">same_str</code>, <code class="priv">same_view</code>, <a href="#stdref-std-text-String-split"><code>split</code></a>, <a href="#stdref-std-text-String-split_whitespace"><code>split_whitespace</code></a>, <a href="#stdref-std-text-String-starts_with"><code>starts_with</code></a>, <a href="#stdref-std-text-String-strip_prefix"><code>strip_prefix</code></a>, <a href="#stdref-std-text-String-strip_suffix"><code>strip_suffix</code></a>, <a href="#stdref-std-text-String-to_ascii_lower"><code>to_ascii_lower</code></a>, <a href="#stdref-std-text-String-to_ascii_upper"><code>to_ascii_upper</code></a>, <a href="#stdref-std-text-String-trim"><code>trim</code></a>, <a href="#stdref-std-text-String-trim_end"><code>trim_end</code></a>, <a href="#stdref-std-text-String-trim_start"><code>trim_start</code></a>, <a href="#stdref-std-text-String-truncate"><code>truncate</code></a>, <a href="#stdref-std-text-String-view"><code>view</code></a></td></tr>
@@ -8071,7 +8078,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <tr><td><code>Rc::</code></td><td><a href="#stdref-std-memory-Rc-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Rc-downgrade"><code>downgrade</code></a>, <a href="#stdref-std-memory-Rc-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Rc-get"><code>get</code></a>, <a href="#stdref-std-memory-Rc-new"><code>new</code></a></td></tr>
 <tr><td><code>Weak::</code></td><td><a href="#stdref-std-memory-Weak-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Weak-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Weak-upgrade"><code>upgrade</code></a></td></tr>
 <tr><td><code>ArcBox::</code></td><td><code class="priv">release_weak</code></td></tr>
-<tr><td><code>Arc::</code></td><td><a href="#stdref-std-memory-Arc-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Arc-downgrade"><code>downgrade</code></a>, <a href="#stdref-std-memory-Arc-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Arc-get"><code>get</code></a>, <a href="#stdref-std-memory-Arc-new"><code>new</code></a></td></tr>
+<tr><td><code>Arc::</code></td><td><a href="#stdref-std-memory-Arc-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Arc-downgrade"><code>downgrade</code></a>, <a href="#stdref-std-memory-Arc-drop"><code>drop</code></a>, <code class="priv">end_last</code>, <a href="#stdref-std-memory-Arc-get"><code>get</code></a>, <a href="#stdref-std-memory-Arc-new"><code>new</code></a></td></tr>
 <tr><td><code>ArcWeak::</code></td><td><a href="#stdref-std-memory-ArcWeak-clone"><code>clone</code></a>, <a href="#stdref-std-memory-ArcWeak-drop"><code>drop</code></a>, <a href="#stdref-std-memory-ArcWeak-upgrade"><code>upgrade</code></a></td></tr>
 <tr><td><code>Box::</code></td><td><code class="priv">cells</code>, <a href="#stdref-std-memory-Box-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Box-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Box-get"><code>get</code></a>, <a href="#stdref-std-memory-Box-get_mut"><code>get_mut</code></a>, <a href="#stdref-std-memory-Box-into_inner"><code>into_inner</code></a>, <a href="#stdref-std-memory-Box-new"><code>new</code></a></td></tr>
 </tbody>
@@ -8082,7 +8089,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <tbody>
 <tr><td>Types</td><td><a href="#stdref-std-sync-Atomic"><code>Atomic</code></a>, <a href="#stdref-std-sync-AtomicBool"><code>AtomicBool</code></a>, <a href="#stdref-std-sync-AtomicPtr"><code>AtomicPtr</code></a>, <a href="#stdref-std-sync-Barrier"><code>Barrier</code></a>, <code class="priv">BarrierArrival</code>, <a href="#stdref-std-sync-Channel"><code>Channel</code></a>, <code class="priv">ChannelState</code>, <a href="#stdref-std-sync-Once"><code>Once</code></a>, <code class="priv">OnceRun</code>, <a href="#stdref-std-sync-Semaphore"><code>Semaphore</code></a>, <a href="#stdref-std-sync-ThreadFailure"><code>ThreadFailure</code></a></td></tr>
 <tr><td>Functions</td><td><a href="#stdref-std-sync-atomic_fence"><code>atomic_fence</code></a>, <code class="priv">bool_byte</code>, <a href="#stdref-std-sync-cpu_count"><code>cpu_count</code></a>, <code class="priv">failure_text</code>, <a href="#stdref-std-sync-is_finished"><code>is_finished</code></a>, <a href="#stdref-std-sync-spin_hint"><code>spin_hint</code></a>, <a href="#stdref-std-sync-try_join"><code>try_join</code></a></td></tr>
-<tr><td><code>ChannelState::</code></td><td><code class="priv">pop</code></td></tr>
+<tr><td><code>ChannelState::</code></td><td><code class="priv">pop</code>, <code class="priv">push</code></td></tr>
 <tr><td><code>Channel::</code></td><td><a href="#stdref-std-sync-Channel-close"><code>close</code></a>, <a href="#stdref-std-sync-Channel-drop"><code>drop</code></a>, <a href="#stdref-std-sync-Channel-new"><code>new</code></a>, <a href="#stdref-std-sync-Channel-recv"><code>recv</code></a>, <a href="#stdref-std-sync-Channel-recv_timeout_ms"><code>recv_timeout_ms</code></a>, <a href="#stdref-std-sync-Channel-send"><code>send</code></a>, <a href="#stdref-std-sync-Channel-try_recv"><code>try_recv</code></a></td></tr>
 <tr><td><code>ThreadFailure::</code></td><td><a href="#stdref-std-sync-ThreadFailure-diagnostic"><code>diagnostic</code></a>, <a href="#stdref-std-sync-ThreadFailure-drop"><code>drop</code></a>, <a href="#stdref-std-sync-ThreadFailure-is_cancelled"><code>is_cancelled</code></a>, <a href="#stdref-std-sync-ThreadFailure-text"><code>text</code></a></td></tr>
 <tr><td><code>Atomic::</code></td><td><a href="#stdref-std-sync-Atomic-compare_exchange"><code>compare_exchange</code></a>, <a href="#stdref-std-sync-Atomic-fetch_add"><code>fetch_add</code></a>, <a href="#stdref-std-sync-Atomic-fetch_add_wrapping"><code>fetch_add_wrapping</code></a>, <a href="#stdref-std-sync-Atomic-fetch_and"><code>fetch_and</code></a>, <a href="#stdref-std-sync-Atomic-fetch_max"><code>fetch_max</code></a>, <a href="#stdref-std-sync-Atomic-fetch_min"><code>fetch_min</code></a>, <a href="#stdref-std-sync-Atomic-fetch_or"><code>fetch_or</code></a>, <a href="#stdref-std-sync-Atomic-fetch_sub"><code>fetch_sub</code></a>, <a href="#stdref-std-sync-Atomic-fetch_sub_wrapping"><code>fetch_sub_wrapping</code></a>, <a href="#stdref-std-sync-Atomic-fetch_update"><code>fetch_update</code></a>, <a href="#stdref-std-sync-Atomic-fetch_xor"><code>fetch_xor</code></a>, <a href="#stdref-std-sync-Atomic-load"><code>load</code></a>, <a href="#stdref-std-sync-Atomic-new"><code>new</code></a>, <a href="#stdref-std-sync-Atomic-notify_all"><code>notify_all</code></a>, <a href="#stdref-std-sync-Atomic-notify_one"><code>notify_one</code></a>, <a href="#stdref-std-sync-Atomic-store"><code>store</code></a>, <a href="#stdref-std-sync-Atomic-swap"><code>swap</code></a>, <a href="#stdref-std-sync-Atomic-wait"><code>wait</code></a></td></tr>
@@ -8288,7 +8295,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><code class="priv">Message</code>, <a href="#stdref-std-database-postgres-PgColumn"><code>PgColumn</code></a>, <code class="priv">PgConn</code>, <a href="#stdref-std-database-postgres-PgConnection"><code>PgConnection</code></a>, <a href="#stdref-std-database-postgres-PgError"><code>PgError</code></a>, <code class="priv">PgParameter</code>, <code class="priv">PgReader</code>, <a href="#stdref-std-database-postgres-PgResult"><code>PgResult</code></a>, <a href="#stdref-std-database-postgres-PgRow"><code>PgRow</code></a>, <a href="#stdref-std-database-postgres-PgServerError"><code>PgServerError</code></a>, <a href="#stdref-std-database-postgres-PgSslMode"><code>PgSslMode</code></a>, <a href="#stdref-std-database-postgres-PgUrl"><code>PgUrl</code></a>, <a href="#stdref-std-database-postgres-PgValue"><code>PgValue</code></a></td></tr>
-<tr><td>Functions</td><td><code class="priv">authenticate</code>, <code class="priv">broken</code>, <code class="priv">collect</code>, <code class="priv">connect_url</code>, <code class="priv">cstr_at</code>, <code class="priv">decode_columns</code>, <code class="priv">decode_row</code>, <code class="priv">decode_server_error</code>, <code class="priv">decoded</code>, <code class="priv">float_text</code>, <code class="priv">frame</code>, <code class="priv">open_tcp</code>, <code class="priv">pg_available</code>, <code class="priv">pg_close</code>, <code class="priv">pg_fill</code>, <code class="priv">pg_read</code>, <code class="priv">pg_read_n</code>, <code class="priv">pg_write</code>, <code class="priv">push_cstr</code>, <code class="priv">read_message</code>, <code class="priv">send_cancel</code>, <code class="priv">tag_count</code></td></tr>
+<tr><td>Functions</td><td><code class="priv">authenticate</code>, <code class="priv">broken</code>, <code class="priv">collect</code>, <code class="priv">connect_url</code>, <code class="priv">cstr_at</code>, <code class="priv">decode_columns</code>, <code class="priv">decode_row</code>, <code class="priv">decode_server_error</code>, <code class="priv">decoded</code>, <code class="priv">float_text</code>, <code class="priv">frame</code>, <code class="priv">open_tcp</code>, <code class="priv">pg_available</code>, <code class="priv">pg_close</code>, <code class="priv">pg_fill</code>, <code class="priv">pg_read</code>, <code class="priv">pg_read_n</code>, <code class="priv">pg_write</code>, <code class="priv">push_cstr</code>, <code class="priv">read_message</code>, <code class="priv">send_cancel</code>, <code class="priv">tag_count</code>, <code class="priv">url_parameter_text</code></td></tr>
 <tr><td><code>PgError::</code></td><td><a href="#stdref-std-database-postgres-PgError-text"><code>text</code></a></td></tr>
 <tr><td><code>PgUrl::</code></td><td><a href="#stdref-std-database-postgres-PgUrl-parse"><code>parse</code></a></td></tr>
 <tr><td><code>PgValue::</code></td><td><a href="#stdref-std-database-postgres-PgValue-text"><code>text</code></a></td></tr>
@@ -8310,10 +8317,10 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><a href="#stdref-std-encoding-json-Json"><code>Json</code></a>, <a href="#stdref-std-encoding-json-JsonMember"><code>JsonMember</code></a>, <code class="priv">JsonReader</code>, <code class="priv">JsonStr</code></td></tr>
-<tr><td>Functions</td><td><code class="priv">json_digits_end</code>, <code class="priv">json_hex4</code>, <code class="priv">json_indent</code>, <code class="priv">json_number</code>, <code class="priv">json_quote</code>, <code class="priv">json_quote_bytes</code>, <code class="priv">json_space_end</code>, <code class="priv">json_string</code>, <code class="priv">json_write</code></td></tr>
-<tr><td><code>Json::</code></td><td><a href="#stdref-std-encoding-json-Json-as_array"><code>as_array</code></a>, <a href="#stdref-std-encoding-json-Json-as_bool"><code>as_bool</code></a>, <a href="#stdref-std-encoding-json-Json-as_f64"><code>as_f64</code></a>, <a href="#stdref-std-encoding-json-Json-as_i64"><code>as_i64</code></a>, <a href="#stdref-std-encoding-json-Json-as_object"><code>as_object</code></a>, <a href="#stdref-std-encoding-json-Json-as_text"><code>as_text</code></a>, <a href="#stdref-std-encoding-json-Json-at"><code>at</code></a>, <a href="#stdref-std-encoding-json-Json-get"><code>get</code></a>, <a href="#stdref-std-encoding-json-Json-is_null"><code>is_null</code></a>, <a href="#stdref-std-encoding-json-Json-key_index"><code>key_index</code></a>, <a href="#stdref-std-encoding-json-Json-lookup"><code>lookup</code></a>, <a href="#stdref-std-encoding-json-Json-parse"><code>parse</code></a>, <a href="#stdref-std-encoding-json-Json-pretty"><code>pretty</code></a>, <a href="#stdref-std-encoding-json-Json-push"><code>push</code></a>, <a href="#stdref-std-encoding-json-Json-push_member"><code>push_member</code></a>, <a href="#stdref-std-encoding-json-Json-set"><code>set</code></a>, <a href="#stdref-std-encoding-json-Json-text"><code>text</code></a></td></tr>
+<tr><td>Functions</td><td><code class="priv">json_digits_end</code>, <code class="priv">json_hex4</code>, <code class="priv">json_indent</code>, <code class="priv">json_number</code>, <code class="priv">json_number_end</code>, <code class="priv">json_quote</code>, <code class="priv">json_quote_bytes</code>, <code class="priv">json_space_end</code>, <code class="priv">json_string</code>, <code class="priv">json_write</code></td></tr>
+<tr><td><code>Json::</code></td><td><a href="#stdref-std-encoding-json-Json-as_array"><code>as_array</code></a>, <a href="#stdref-std-encoding-json-Json-as_bool"><code>as_bool</code></a>, <a href="#stdref-std-encoding-json-Json-as_f64"><code>as_f64</code></a>, <a href="#stdref-std-encoding-json-Json-as_i64"><code>as_i64</code></a>, <a href="#stdref-std-encoding-json-Json-as_object"><code>as_object</code></a>, <a href="#stdref-std-encoding-json-Json-as_text"><code>as_text</code></a>, <a href="#stdref-std-encoding-json-Json-at"><code>at</code></a>, <a href="#stdref-std-encoding-json-Json-describe_error"><code>describe_error</code></a>, <a href="#stdref-std-encoding-json-Json-get"><code>get</code></a>, <a href="#stdref-std-encoding-json-Json-is_null"><code>is_null</code></a>, <a href="#stdref-std-encoding-json-Json-key_index"><code>key_index</code></a>, <a href="#stdref-std-encoding-json-Json-lookup"><code>lookup</code></a>, <a href="#stdref-std-encoding-json-Json-parse"><code>parse</code></a>, <a href="#stdref-std-encoding-json-Json-pretty"><code>pretty</code></a>, <a href="#stdref-std-encoding-json-Json-push"><code>push</code></a>, <a href="#stdref-std-encoding-json-Json-push_member"><code>push_member</code></a>, <code class="priv">read</code>, <a href="#stdref-std-encoding-json-Json-set"><code>set</code></a>, <a href="#stdref-std-encoding-json-Json-text"><code>text</code></a></td></tr>
 <tr><td><code>JsonReader::</code></td><td><code class="priv">digits</code>, <code class="priv">number</code>, <code class="priv">peek</code>, <code class="priv">skip_space</code>, <code class="priv">text</code>, <code class="priv">value</code></td></tr>
-<tr><td>Constants</td><td><code class="priv">MAX_DEPTH</code></td></tr>
+<tr><td>Constants</td><td><code class="priv">JSON_DEEP</code>, <code class="priv">JSON_NUMBER</code>, <code class="priv">MAX_DEPTH</code></td></tr>
 </tbody>
 </table>
 <h4 id="stdmod-std-encoding-hex"><code>std::encoding::hex</code> <span class="std-file">impl/std/encoding/hex.cb</span></h4>
@@ -8335,11 +8342,11 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><code class="priv">TNode</code>, <a href="#stdref-std-encoding-toml-Toml"><code>Toml</code></a>, <a href="#stdref-std-encoding-toml-TomlDateKind"><code>TomlDateKind</code></a>, <a href="#stdref-std-encoding-toml-TomlDateTime"><code>TomlDateTime</code></a>, <a href="#stdref-std-encoding-toml-TomlMember"><code>TomlMember</code></a>, <code class="priv">TomlReader</code></td></tr>
-<tr><td>Functions</td><td><code class="priv">tnode_define</code>, <code class="priv">tnode_find</code>, <code class="priv">tnode_insert</code>, <code class="priv">tnode_new</code>, <code class="priv">tnode_push</code>, <code class="priv">tnode_to_toml</code>, <code class="priv">toml_days_in_month</code>, <code class="priv">toml_float</code>, <code class="priv">toml_hex_digit</code>, <code class="priv">toml_inline</code>, <code class="priv">toml_is_bare</code>, <code class="priv">toml_is_table</code>, <code class="priv">toml_is_table_array</code>, <code class="priv">toml_key</code>, <code class="priv">toml_quote</code>, <code class="priv">toml_two_digits</code>, <code class="priv">toml_write_table</code></td></tr>
+<tr><td>Functions</td><td><code class="priv">tnode_define</code>, <code class="priv">tnode_find</code>, <code class="priv">tnode_in_way</code>, <code class="priv">tnode_insert</code>, <code class="priv">tnode_new</code>, <code class="priv">tnode_push</code>, <code class="priv">tnode_to_toml</code>, <code class="priv">toml_days_in_month</code>, <code class="priv">toml_float</code>, <code class="priv">toml_hex_digit</code>, <code class="priv">toml_inline</code>, <code class="priv">toml_is_bare</code>, <code class="priv">toml_is_table</code>, <code class="priv">toml_is_table_array</code>, <code class="priv">toml_key</code>, <code class="priv">toml_key_text</code>, <code class="priv">toml_quote</code>, <code class="priv">toml_range_text</code>, <code class="priv">toml_two_digits</code>, <code class="priv">toml_write_table</code></td></tr>
 <tr><td><code>Toml::</code></td><td><a href="#stdref-std-encoding-toml-Toml-as_array"><code>as_array</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_bool"><code>as_bool</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_datetime"><code>as_datetime</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_f64"><code>as_f64</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_i64"><code>as_i64</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_table"><code>as_table</code></a>, <a href="#stdref-std-encoding-toml-Toml-as_text"><code>as_text</code></a>, <a href="#stdref-std-encoding-toml-Toml-at"><code>at</code></a>, <a href="#stdref-std-encoding-toml-Toml-describe_error"><code>describe_error</code></a>, <a href="#stdref-std-encoding-toml-Toml-get"><code>get</code></a>, <a href="#stdref-std-encoding-toml-Toml-lookup"><code>lookup</code></a>, <a href="#stdref-std-encoding-toml-Toml-parse"><code>parse</code></a>, <a href="#stdref-std-encoding-toml-Toml-push"><code>push</code></a>, <code class="priv">read</code>, <a href="#stdref-std-encoding-toml-Toml-set"><code>set</code></a>, <a href="#stdref-std-encoding-toml-Toml-text"><code>text</code></a></td></tr>
 <tr><td><code>TomlDateTime::</code></td><td><a href="#stdref-std-encoding-toml-TomlDateTime-text"><code>text</code></a></td></tr>
 <tr><td><code>TomlReader::</code></td><td><code class="priv">array_value</code>, <code class="priv">at_end</code>, <code class="priv">basic</code>, <code class="priv">comment</code>, <code class="priv">date_ahead</code>, <code class="priv">datetime</code>, <code class="priv">digits</code>, <code class="priv">fixed</code>, <code class="priv">inline_table</code>, <code class="priv">key</code>, <code class="priv">key_part</code>, <code class="priv">line_end</code>, <code class="priv">literal</code>, <code class="priv">newline</code>, <code class="priv">number</code>, <code class="priv">peek</code>, <code class="priv">peek_at</code>, <code class="priv">prefixed</code>, <code class="priv">skip_space_lines</code>, <code class="priv">skip_ws</code>, <code class="priv">time_ahead</code>, <code class="priv">time_part</code>, <code class="priv">unicode_escape</code>, <code class="priv">value</code>, <code class="priv">word</code></td></tr>
-<tr><td>Constants</td><td><code class="priv">K_ARRAY</code>, <code class="priv">K_DOTTED</code>, <code class="priv">K_HEADER</code>, <code class="priv">K_IMPLICIT</code>, <code class="priv">K_VALUE</code>, <code class="priv">TNODE_INDEX_AT</code>, <code class="priv">TOML_MAX_DEPTH</code>, <code class="priv">TOML_RANGE</code>, <code class="priv">TOML_TWICE</code></td></tr>
+<tr><td>Constants</td><td><code class="priv">K_ARRAY</code>, <code class="priv">K_DOTTED</code>, <code class="priv">K_HEADER</code>, <code class="priv">K_IMPLICIT</code>, <code class="priv">K_VALUE</code>, <code class="priv">TNODE_INDEX_AT</code>, <code class="priv">TOML_DEEP</code>, <code class="priv">TOML_MAX_DEPTH</code>, <code class="priv">TOML_NUMBER</code>, <code class="priv">TOML_RANGE</code>, <code class="priv">TOML_TWICE</code></td></tr>
 </tbody>
 </table>
 <h4 id="stdmod-std-compress"><code>std::compress</code> <span class="std-file">impl/std/compress.cb</span></h4>
@@ -10787,8 +10794,10 @@ tables, dotted keys, inline tables, the four string forms, integers in four base
 <code>Toml::set</code> and <code>Toml::push</code>. A document the format refuses — a key or table defined twice, a value
 added to a table a header or an inline table has closed, a bad escape, a month 13 — is
 <code>Err(Invalid(byte))</code>, with the byte of the offending key or value; an integer beyond <code>i64</code> is
-<code>Err(OutOfRange)</code>. <code>Toml::describe_error(&amp;e, &amp;text)</code> makes a message of it with TOML's reason:
-<code>line 2, column 1: a is defined twice</code>. The reader passes the
+<code>Err(OutOfRange)</code>. <code>Toml::describe_error(&amp;e, &amp;text)</code> makes a message of it with TOML's reason and
+place: <code>line 2, column 1: a is defined twice</code>, <code></code>line 3, column 1: <code>port</code> is already a value, so
+<code>port.tls</code> cannot make it a table<code></code>, <code>line 2, column 13: 99999999999999999999 is out of range for an
+integer (…)</code>; <code>Json::describe_error</code> does the same for JSON. The reader passes the
 public toml-test suite for TOML 1.0.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Reading a configuration file</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
@@ -10882,7 +10891,10 @@ needs only a C compiler. <code>PgConnection::connect(url)</code> opens a connect
 <code>postgres://user:password@host:port/database</code> URL (the port 5432 and the database the user's name
 when left out), encrypting with TLS and verifying the server's certificate against the system roots
 unless the URL says <code>?sslmode=disable</code>; <code>connect_with(url, &amp;roots, timeout_ms)</code> takes its own
-<code>TrustStore</code> (a self-signed server's issuer, say) and timeout. There is no unverified TLS.</p>
+<code>TrustStore</code> (a self-signed server's issuer, say) and timeout. There is no unverified TLS: a URL with
+<code>?sslmode=require</code> (as hosting services hand out) is refused with <code>UrlParameter</code>, whose text says to
+write <code>verify-full</code> or <code>disable</code>, and so is any other query parameter; a URL without the password
+the server asks for is <code>NoPassword</code>, not a failed login.</p>
 <p><code>PgConnection::query(&amp;mut c, sql, &amp;params)</code> runs one statement with <code>$1</code>, <code>$2</code>, … bound to
 the <code>PgValue</code>s given (<code>Null</code>, <code>Text</code>, <code>Int</code>, <code>Float</code>, <code>Bool</code>, <code>Bytes</code>): a parameter is sent beside
 the statement, never spliced into it, so no quoting is ever needed. The <code>PgResult</code> has the
@@ -10894,7 +10906,8 @@ schemas and migrations. Transactions are statements: <code>execute(&amp;mut c, &
 <code>&quot;COMMIT&quot;</code> or <code>&quot;ROLLBACK&quot;</code>.</p>
 <p>An error the server reports is <code>Err(Server(e))</code> with its <code>severity</code>, SQLSTATE <code>code</code>, <code>message</code>,
 <code>detail</code>, <code>hint</code> and <code>position</code>; the connection stays usable after it, as it does after a result
-over <code>max_result</code> (16 MiB by default, <code>ResultTooLarge</code>), and after a <code>COPY</code>, which this client does
+over <code>max_result</code> (16 MiB by default, <code>ResultTooLarge</code>), after a statement given more than the
+protocol's 65 535 parameters (<code>TooManyParameters(n)</code>, nothing sent: insert in batches), and after a <code>COPY</code>, which this client does
 not do (<code>Unsupported</code>). A network or protocol failure closes the connection, and every later call
 gives <code>Disconnected</code>; so does a <code>FATAL</code> error (an administrator ending the session), given as
 <code>Server(e)</code>, and a <code>SET client_encoding</code> to anything but UTF-8 (<code>Unsupported</code>), since text here is
@@ -12432,7 +12445,7 @@ block of <code>std</code> (<code>cobc --unittest-std --run prog.cb</code> runs t
 The items the compiler builds in, which have no CobaltC body (<code>printf</code>, <code>sqrt</code>, <code>exit</code>, …), are documented by hand in
 <code>impl/std/builtins.md</code> and shown here as <em>built in</em>. §21 says which module to look in;
 <code>spec/21</code> is the normative text.</p>
-<p>799 of the 833 items are documented so far.</p>
+<p>800 of the 834 items are documented so far.</p>
 <p class="std-nav"><a href="#stdref-std-core"><code>std::core</code></a>, <a href="#stdref-std-collections"><code>std::collections</code></a>, <a href="#stdref-std-text"><code>std::text</code></a>, <a href="#stdref-std-io"><code>std::io</code></a>, <a href="#stdref-std-fs"><code>std::fs</code></a>, <a href="#stdref-std-env"><code>std::env</code></a>, <a href="#stdref-std-memory"><code>std::memory</code></a>, <a href="#stdref-std-sync"><code>std::sync</code></a>, <a href="#stdref-std-random"><code>std::random</code></a>, <a href="#stdref-std-math"><code>std::math</code></a>, <a href="#stdref-std-stats"><code>std::stats</code></a>, <a href="#stdref-std-time"><code>std::time</code></a>, <a href="#stdref-std-process"><code>std::process</code></a>, <a href="#stdref-std-net"><code>std::net</code></a>, <a href="#stdref-std-crypto-digest"><code>std::crypto::digest</code></a>, <a href="#stdref-std-crypto-kdf"><code>std::crypto::kdf</code></a>, <a href="#stdref-std-crypto-aead"><code>std::crypto::aead</code></a>, <a href="#stdref-std-crypto-pk"><code>std::crypto::pk</code></a>, <a href="#stdref-std-x509"><code>std::x509</code></a>, <a href="#stdref-std-tls"><code>std::tls</code></a>, <a href="#stdref-std-http"><code>std::http</code></a>, <a href="#stdref-std-http-client"><code>std::http::client</code></a>, <a href="#stdref-std-http-server"><code>std::http::server</code></a>, <a href="#stdref-std-database"><code>std::database</code></a>, <a href="#stdref-std-database-postgres"><code>std::database::postgres</code></a>, <a href="#stdref-std-encoding-json"><code>std::encoding::json</code></a>, <a href="#stdref-std-encoding-hex"><code>std::encoding::hex</code></a>, <a href="#stdref-std-encoding-base64"><code>std::encoding::base64</code></a>, <a href="#stdref-std-encoding-toml"><code>std::encoding::toml</code></a>, <a href="#stdref-std-compress"><code>std::compress</code></a>, <a href="#stdref-std-ffi"><code>std::ffi</code></a></p>
 <h3 id="stdref-std-core"><code>std::core</code> <span class="std-file">impl/std/core.cb</span></h3>
 <div class="stdref-entry">
@@ -13418,11 +13431,7 @@ i = <span class="n">0</span>;
 <h4 id="stdref-std-text-ParseError-describe" class="stdref-item"><code>ParseError::describe</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">ParseError</span>::describe(<span class="t">ref</span>&lt;<span class="p">ParseError</span>, <span class="t">shared</span>&gt; e, <span class="p">StringView</span> text) : <span class="p">String</span></code></pre></figure>
 <p>The error with its place in <code>text</code>, the text that was parsed, for a message to a person.</p>
-<p>For <code>Invalid(k)</code>: <code>line L, column C: unexpected &#x27;x&#x27;</code>, the character at byte <code>k</code> (a space or a control character by its code, <code>U+0009</code>), or <code>line L, column C: the text ends too early</code> when <code>k</code> is its length. Lines and columns count from 1, columns in characters. <code>Empty</code> and <code>OutOfRange</code> give <code>ParseError::text</code>. For a <code>Toml::parse</code> error, <code>Toml::describe_error</code> adds TOML&#x27;s reason (a key defined twice).</p>
-<figure class="code"><div class="code-head"><span class="code-title">Example: The place is given as a line and a column, and the character found there</span><span class="badge ok">runs</span></div><pre><code><span class="p">ParseError</span> e = Invalid(<span class="n">9</span>);
-<span class="p">assert</span>(<span class="p">ParseError</span>::describe(&amp;e, <span class="s">&quot;{\&quot;a\&quot;: 1,\n}&quot;</span>) == <span class="s">&quot;line 2, column 1: unexpected &#x27;}&#x27;&quot;</span>);
-<span class="p">ParseError</span> f = Invalid(<span class="n">3</span>);
-<span class="p">assert</span>(<span class="p">ParseError</span>::describe(&amp;f, <span class="s">&quot;tru&quot;</span>) == <span class="s">&quot;line 1, column 4: the text ends too early&quot;</span>);</code></pre></figure>
+<p>For <code>Invalid(k)</code>: <code>line L, column C: unexpected &#x27;x&#x27;</code>, the character at byte <code>k</code> (a space, a control character or one that shows as nothing or as a space by its code: <code>U+0009</code>, <code>U+00A0 (no-break space)</code>, <code>U+FEFF (byte order mark)</code>), or <code>line L, column C: the text ends too early</code> when <code>k</code> is its length. Lines and columns count from 1, columns in characters. <code>Empty</code> and <code>OutOfRange</code> give <code>ParseError::text</code>. For a <code>Toml::parse</code> error, <code>Toml::describe_error</code> adds TOML&#x27;s reason (a key defined twice), and for a <code>Json::parse</code> error <code>Json::describe_error</code> places an <code>OutOfRange</code> too.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-text-String" class="stdref-item"><code>String</code> <span class="std-file">struct</span></h4>
@@ -14022,6 +14031,8 @@ i = <span class="n">0</span>;
 <li><code>InvalidName</code>: the system refuses the name or the request as such (a name holding NUL, a directory renamed into itself).</li>
 <li><code>NotOpenForThat</code>: the file is not open for the operation (a write to a <code>File</code> from <code>File::open</code>).</li>
 <li><code>ArgsTooLong</code>: a <code>Command</code>&#x27;s arguments and environment are more than the system takes.</li>
+<li><code>NotExecutable</code>: the system cannot run the file as a program (a script without a <code>#!</code> line, a program for another machine).</li>
+<li><code>NotSeekable</code>: the file has no position to read or move (a pipe, a socket, a terminal).</li>
 <li><code>Io</code>: any other failure (a device error, …).</li>
 <li><code>Utf8(e)</code>: the bytes read are not UTF-8; <code>e</code> gives the offset of the first byte that is not.</li>
 </ul>
@@ -14467,7 +14478,7 @@ _ = <span class="p">remove_dir_all</span>(&amp;dir);</code></pre></figure>
 <h4 id="stdref-std-env-arg" class="stdref-item"><code>arg</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">arg</span>(<span class="t">usize</span> i) : <span class="p">Result</span>&lt;<span class="p">String</span>, <span class="p">Utf8Error</span>&gt;</code></pre></figure>
 <p>Argument <code>i</code> of the program, counted from 0 for the first after the program&#x27;s own name.</p>
-<p><code>Err(e)</code> when the argument is not UTF-8, <code>e.offset</code> being the bad byte&#x27;s offset within it; use <code>arg_bytes</code> for such an argument. Faults (<code>index_out_of_bounds</code>) when <code>i &gt;= arg_count()</code>.</p>
+<p><code>Err(e)</code> when the argument is not UTF-8, <code>e.offset</code> being the bad byte&#x27;s offset within it; use <code>arg_bytes</code> for such an argument. Faults (<code>index_out_of_bounds</code>) when <code>i &gt;= arg_count()</code>: test <code>arg_count() &gt; i</code> first.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-env-env_var" class="stdref-item"><code>env_var</code> <span class="std-file">fn</span></h4>
@@ -14705,7 +14716,7 @@ ArcWeak&lt;<span class="p">String</span>&gt; w2 = clone(&amp;w);
 <h4 id="stdref-std-sync-Channel-new" class="stdref-item"><code>Channel::new</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Channel</span>::new&lt;T&gt;(<span class="t">usize</span> cap) : <span class="p">Channel</span>&lt;T&gt;</code></pre></figure>
 <p>An empty open channel holding at most <code>cap</code> values.</p>
-<p>Faults (<code>channel_zero_capacity</code>) when <code>cap</code> is 0; 1 makes a hand-over.</p>
+<p>Faults (<code>channel_zero_capacity</code>) when <code>cap</code> is 0; 1 makes a hand-over. The memory for the values grows as they are queued (to room for <code>cap</code> of them at most), so a large <code>cap</code> costs nothing until it is used.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-sync-Channel-send" class="stdref-item"><code>Channel::send</code> <span class="std-file">fn</span></h4>
@@ -14724,6 +14735,23 @@ ArcWeak&lt;<span class="p">String</span>&gt; w2 = clone(&amp;w);
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Channel</span>::try_recv&lt;T&gt;(<span class="t">ref</span>&lt;<span class="p">Channel</span>&lt;T&gt;, <span class="t">shared</span>&gt; ch) : <span class="p">Result</span>&lt;<span class="p">Option</span>&lt;T&gt;, <span class="k">void</span>&gt;</code></pre></figure>
 <p>Takes the value at the front of <code>ch</code> if one is waiting, without waiting.</p>
 <p><code>Ok(Some(v))</code> with the value; <code>Ok(None)</code> when the channel is empty; <code>Err(())</code> once it is closed and empty, so a loop that also polls something else (a socket, <code>interrupt_requested</code>) knows when the senders are done.</p>
+<figure class="code"><div class="code-head"><span class="code-title">Example: Report 378: a huge capacity costs nothing until used, and the ring keeps the order as it grows</span><span class="badge ok">runs</span></div><pre><code><span class="p">Channel</span>&lt;<span class="t">usize</span>&gt; big = <span class="p">Channel</span>::new(<span class="p">max_value</span>&lt;<span class="t">usize</span>&gt;());
+_ = <span class="p">Channel</span>::send(&amp;big, <span class="n">1</span>);
+<span class="p">assert</span>(<span class="p">Option</span>::unwrap(<span class="p">Channel</span>::recv(&amp;big)) == <span class="n">1</span>);
+<span class="p">Channel</span>&lt;<span class="t">usize</span>&gt; ch = <span class="p">Channel</span>::new(<span class="n">10</span>);
+<span class="k">for</span> (<span class="t">usize</span> i = <span class="n">0</span>; i &lt; <span class="n">3</span>; i += <span class="n">1</span>)
+{
+    _ = <span class="p">Channel</span>::send(&amp;ch, i);
+}
+<span class="p">assert</span>(<span class="p">Option</span>::unwrap(<span class="p">Channel</span>::recv(&amp;ch)) == <span class="n">0</span>);
+<span class="k">for</span> (<span class="t">usize</span> i = <span class="n">3</span>; i &lt; <span class="n">11</span>; i += <span class="n">1</span>)
+{
+    _ = <span class="p">Channel</span>::send(&amp;ch, i);
+}
+<span class="k">for</span> (<span class="t">usize</span> i = <span class="n">1</span>; i &lt; <span class="n">11</span>; i += <span class="n">1</span>)
+{
+    <span class="p">assert</span>(<span class="p">Option</span>::unwrap(<span class="p">Channel</span>::recv(&amp;ch)) == i);
+}</code></pre></figure>
 <figure class="code"><div class="code-head"><span class="code-title">Example: Empty and open is <code>Ok(None)</code>; closed and empty is <code>Err</code></span><span class="badge ok">runs</span></div><pre><code><span class="p">Channel</span>&lt;<span class="t">i32</span>&gt; ch = <span class="p">Channel</span>::new(<span class="n">1</span>);
 <span class="p">assert</span>(<span class="p">Option</span>::is_none(&amp;<span class="p">Result</span>::unwrap(<span class="p">Channel</span>::try_recv(&amp;ch))));
 _ = <span class="p">Channel</span>::send(&amp;ch, <span class="n">5</span>);
@@ -14735,7 +14763,13 @@ _ = <span class="p">Channel</span>::send(&amp;ch, <span class="n">5</span>);
 <h4 id="stdref-std-sync-Channel-recv_timeout_ms" class="stdref-item"><code>Channel::recv_timeout_ms</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Channel</span>::recv_timeout_ms&lt;T&gt;(<span class="t">ref</span>&lt;<span class="p">Channel</span>&lt;T&gt;, <span class="t">shared</span>&gt; ch, <span class="t">u64</span> ms) : <span class="p">Result</span>&lt;<span class="p">Option</span>&lt;T&gt;, <span class="k">void</span>&gt;</code></pre></figure>
 <p>Takes the value at the front of <code>ch</code>, waiting at most <code>ms</code> milliseconds for one.</p>
-<p><code>Ok(Some(v))</code> with the value; <code>Ok(None)</code> when none arrived in time; <code>Err(())</code> when the channel is closed and empty. The wait is a poll (every millisecond at first, then every five), so it ends at most a few milliseconds late.</p>
+<p><code>Ok(Some(v))</code> with the value; <code>Ok(None)</code> when none arrived in time; <code>Err(())</code> when the channel is closed and empty. A value sent during the wait is taken as soon as it arrives, as <code>recv</code> takes it; only the timeout itself may end a little late (by the system&#x27;s scheduling, well under a millisecond as a rule).</p>
+<figure class="code"><div class="code-head"><span class="code-title">Example: A value already waiting is taken, an empty channel times out, and a closed empty one is <code>Err</code></span><span class="badge ok">runs</span></div><pre><code><span class="p">Channel</span>&lt;<span class="t">i32</span>&gt; ch = <span class="p">Channel</span>::new(<span class="n">2</span>);
+<span class="p">assert</span>(<span class="p">Option</span>::is_none(&amp;<span class="p">Result</span>::unwrap(<span class="p">Channel</span>::recv_timeout_ms(&amp;ch, <span class="n">1</span>))));
+_ = <span class="p">Channel</span>::send(&amp;ch, <span class="n">7</span>);
+<span class="p">assert</span>(<span class="p">Option</span>::unwrap(<span class="p">Result</span>::unwrap(<span class="p">Channel</span>::recv_timeout_ms(&amp;ch, <span class="n">1000</span>))) == <span class="n">7</span>);
+<span class="p">Channel</span>::close(&amp;ch);
+<span class="p">assert</span>(<span class="p">Result</span>::is_err(&amp;<span class="p">Channel</span>::recv_timeout_ms(&amp;ch, <span class="n">1000</span>)));</code></pre></figure>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-sync-Channel-close" class="stdref-item"><code>Channel::close</code> <span class="std-file">fn</span></h4>
@@ -15387,7 +15421,7 @@ Rng::shuffle(&amp;<span class="k">mut</span> r, &amp;<span class="k">mut</span> 
 <h4 id="stdref-std-math-BigUint-sub" class="stdref-item"><code>BigUint::sub</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">BigUint</span>::sub(<span class="t">ref</span>&lt;<span class="p">BigUint</span>, <span class="t">shared</span>&gt; a, <span class="t">ref</span>&lt;<span class="p">BigUint</span>, <span class="t">shared</span>&gt; b) : <span class="p">BigUint</span></code></pre></figure>
 <p>The difference <code>a - b</code>.</p>
-<p>Faults (<code>arith_overflow</code>) when <code>b</code> is greater than <code>a</code>, as for any unsigned subtraction.</p>
+<p>Faults (<code>arith_overflow</code>) when <code>b</code> is greater than <code>a</code>, as for any unsigned subtraction: test <code>BigUint::less(&amp;a, &amp;b)</code> first.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-math-BigUint-mul" class="stdref-item"><code>BigUint::mul</code> <span class="std-file">fn</span></h4>
@@ -15776,11 +15810,11 @@ Summary s = <span class="p">Option</span>::unwrap(describe(&amp;ms));
 <h4 id="stdref-std-time-DateTime-from_iso" class="stdref-item"><code>DateTime::from_iso</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">DateTime</span>::from_iso(<span class="p">StringView</span> text) : <span class="p">Result</span>&lt;<span class="p">DateTime</span>, <span class="p">ParseError</span>&gt;</code></pre></figure>
 <p>Reads a moment in ISO 8601 / RFC 3339 form (<code>to_iso</code>&#x27;s, <code>to_iso_local</code>&#x27;s), or a date alone (<code>YYYY-MM-DD</code>) as its midnight.</p>
-<p>The year is four digits, or a sign and four or more. The date and the time are parted by <code>T</code> (or <code>t</code>, or a space, as PostgreSQL writes them), and the time is <code>HH:MM:SS</code>. The seconds may carry a fraction (<code>:37.25Z</code>), which is dropped; <code>unix_ms_from_iso</code> keeps it to the millisecond. The zone is <code>Z</code> (or <code>z</code>), an offset from UTC, <code>+HH:MM</code>, <code>-HH:MM</code>, <code>+HH</code> or <code>+HHMM</code>, by which the moment is converted to UTC (<code>2024-03-10T03:30:00-04:00</code> is <code>2024-03-10T07:30:00Z</code>), or nothing: a time without a zone is read as its fields as written (a <code>DateTime</code> knows no zone; <code>std::time</code> takes it as UTC). No other form is read.</p>
+<p>The year is four digits, or a sign and four or more. The date and the time are parted by <code>T</code> (or <code>t</code>, or a space, as PostgreSQL writes them), and the time is <code>HH:MM:SS</code>. The seconds may carry a fraction (<code>:37.25Z</code>), which is dropped; <code>unix_ms_from_iso</code> keeps it to the millisecond. The zone is <code>Z</code> (or <code>z</code>), an offset from UTC, <code>+HH:MM</code>, <code>-HH:MM</code>, <code>+HH</code>, <code>+HHMM</code>, or with seconds <code>+HH:MM:SS</code> or <code>+HHMMSS</code> (PostgreSQL writes them for a local mean time, <code>1890-01-01 00:19:32+00:19:32</code>), by which the moment is converted to UTC (<code>2024-03-10T03:30:00-04:00</code> is <code>2024-03-10T07:30:00Z</code>), or nothing: a time without a zone is read as its fields as written (a <code>DateTime</code> knows no zone; <code>std::time</code> takes it as UTC). No other form is read.</p>
 <ul>
 <li><code>Err(Empty)</code> for the empty text.</li>
 <li><code>Err(Invalid(i))</code>: byte <code>i</code> is the first that does not fit the form (the length when the text stops short).</li>
-<li><code>Err(OutOfRange)</code>: the fields name no moment (a month 13, a 29 February in a common year, a second 60, an offset of 24 hours or more or with a minute past 59), or the moment is too far from 1970 for <code>to_unix</code> (its seconds do not fit in an <code>i64</code>), so a <code>DateTime</code> read here can always be converted.</li>
+<li><code>Err(OutOfRange)</code>: the fields name no moment (a month 13, a 29 February in a common year, a second 60, an offset of 24 hours or more or with a minute or second past 59), or the moment is too far from 1970 for <code>to_unix</code> (its seconds do not fit in an <code>i64</code>), so a <code>DateTime</code> read here can always be converted.</li>
 </ul>
 <figure class="code"><div class="code-head"><span class="code-title">Example: A date alone reads as its midnight; a time without seconds stops short and is <code>Invalid</code> at its end</span><span class="badge ok">runs</span></div><pre><code><span class="k">match</span> (<span class="p">DateTime</span>::from_iso(<span class="s">&quot;2026-10-03&quot;</span>))
 {
@@ -15801,6 +15835,23 @@ z = <span class="p">DateTime</span>::to_iso(&amp;<span class="p">Result</span>::
 z = <span class="p">DateTime</span>::to_iso(&amp;<span class="p">Result</span>::unwrap(<span class="p">DateTime</span>::from_iso(<span class="s">&quot;2020-01-01T00:10:00+0530&quot;</span>)));
 <span class="p">assert</span>(z == <span class="s">&quot;2019-12-31T18:40:00Z&quot;</span>);
 <span class="p">assert</span>(<span class="p">unix_ms_from_iso</span>(<span class="s">&quot;2023-11-14 22:13:20.5+00&quot;</span>) == <span class="p">Ok</span>(<span class="n">1700000000500</span>));
+<span class="c">// Report 426: an offset with seconds (a local mean time in PostgreSQL&#x27;s text).</span>
+z = <span class="p">DateTime</span>::to_iso(&amp;<span class="p">Result</span>::unwrap(<span class="p">DateTime</span>::from_iso(<span class="s">&quot;1930-06-01 01:19:32+01:19:32&quot;</span>)));
+<span class="p">assert</span>(z == <span class="s">&quot;1930-06-01T00:00:00Z&quot;</span>);
+z = <span class="p">DateTime</span>::to_iso(&amp;<span class="p">Result</span>::unwrap(<span class="p">DateTime</span>::from_iso(<span class="s">&quot;1890-01-01 00:19:32+00:19:32&quot;</span>)));
+<span class="p">assert</span>(z == <span class="s">&quot;1890-01-01T00:00:00Z&quot;</span>);
+z = <span class="p">DateTime</span>::to_iso(&amp;<span class="p">Result</span>::unwrap(<span class="p">DateTime</span>::from_iso(<span class="s">&quot;1890-01-01T00:00:00-001932&quot;</span>)));
+<span class="p">assert</span>(z == <span class="s">&quot;1890-01-01T00:19:32Z&quot;</span>);
+<span class="k">match</span> (<span class="p">DateTime</span>::from_iso(<span class="s">&quot;2024-03-10T03:30:00+01:00:60&quot;</span>))
+{
+    <span class="p">Err</span>(OutOfRange) : {},
+    _               : <span class="p">assert</span>(<span class="k">false</span>),
+}
+<span class="k">match</span> (<span class="p">DateTime</span>::from_iso(<span class="s">&quot;2024-03-10T03:30:00+01:00:3&quot;</span>))
+{
+    <span class="p">Err</span>(Invalid(i)) : <span class="p">assert</span>(i == <span class="n">27</span>),
+    _               : <span class="p">assert</span>(<span class="k">false</span>),
+}
 <span class="k">match</span> (<span class="p">DateTime</span>::from_iso(<span class="s">&quot;2024-03-10T03:30:00+24:00&quot;</span>))
 {
     <span class="p">Err</span>(OutOfRange) : {},
@@ -17843,12 +17894,15 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <li><code>TlsRefused</code>: the server does not accept TLS, and the URL asks for <code>verify-full</code>.</li>
 <li><code>NoTrustedRoots</code>: the system&#x27;s trusted roots could not be loaded.</li>
 <li><code>BadConnectionUrl</code>: the URL is malformed (<code>PgUrl::parse</code>).</li>
+<li><code>UrlParameter(p)</code>: the URL&#x27;s query has a parameter this client does not take, <code>p</code> as written (<code>sslmode=require</code>, <code>application_name=api</code>): only <code>sslmode=verify-full</code> and <code>sslmode=disable</code> are read.</li>
 <li><code>UnsupportedAuth</code>: the server asks for a method other than SCRAM-SHA-256 or a password over TLS.</li>
 <li><code>AuthRefused</code>: the server asks for the password in clear over an unencrypted connection.</li>
+<li><code>NoPassword</code>: the server asks for a password and the URL gives none.</li>
 <li><code>AuthFailed</code>: the server refused the credentials, or failed to prove it knows them.</li>
 <li><code>Server(e)</code>: the server reported an error; the connection stays usable, unless the server ended the session with it (a <code>FATAL</code> error, such as <code>57P01</code> when an administrator terminated the session).</li>
 <li><code>ProtocolViolation</code>: a message from the server is malformed or not allowed at that point.</li>
-<li><code>ResultTooLarge</code>: the rows exceed <code>max_result</code>, or more than 65 535 parameters were given.</li>
+<li><code>ResultTooLarge</code>: the rows exceed <code>max_result</code>.</li>
+<li><code>TooManyParameters(n)</code>: the statement was given <code>n</code> parameters, more than the protocol&#x27;s 65 535.</li>
 <li><code>Disconnected</code>: the stream ended, or the connection was closed or broken by an earlier failure.</li>
 <li><code>Unsupported(what)</code>: the statement needs what this client does not do, as <code>what</code> says: <code>COPY</code> (the connection stays usable), or a <code>client_encoding</code> other than <code>UTF8</code> (the connection is closed, since text sent and received would no longer be UTF-8).</li>
 </ul>
@@ -17884,7 +17938,7 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <h4 id="stdref-std-database-postgres-PgUrl-parse" class="stdref-item"><code>PgUrl::parse</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="p">StringView</span> text) : <span class="p">Result</span>&lt;<span class="p">PgUrl</span>, <span class="p">PgError</span>&gt;</code></pre></figure>
 <p>The connection URL <code>text</code> taken apart.</p>
-<p>The scheme is <code>postgres</code> or <code>postgresql</code>. The port defaults to 5432, the database to the user, <code>sslmode</code> to <code>verify-full</code>; the only query key is <code>sslmode</code>, <code>disable</code> or <code>verify-full</code>. <code>Err(BadConnectionUrl)</code> for another scheme, no user, no host, a port that is not a number, another query key or mode, a bad percent-encoding, or a <code>%00</code> in the user, the password or the database (it would end the startup message&#x27;s string and let the text add parameters of its own).</p>
+<p>The scheme is <code>postgres</code> or <code>postgresql</code>. The port defaults to 5432, the database to the user, <code>sslmode</code> to <code>verify-full</code>; the only query key is <code>sslmode</code>, <code>disable</code> or <code>verify-full</code>. <code>Err(BadConnectionUrl)</code> for another scheme, no user, no host, a port that is not a number, a bad percent-encoding, or a <code>%00</code> in the user, the password or the database (it would end the startup message&#x27;s string and let the text add parameters of its own). <code>Err(UrlParameter(p))</code> for another query key or mode, <code>p</code> as written (<code>sslmode=require</code>).</p>
 <figure class="code"><div class="code-head"><span class="code-title">Example: Percent-encoding is decoded, a bracketed IPv6 host loses its brackets, and the defaults fill the rest</span><span class="badge ok">runs</span></div><pre><code><span class="p">PgUrl</span> u = <span class="p">Result</span>::unwrap(<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://app:p%40ss@[::1]/?sslmode=disable&quot;</span>));
 <span class="p">assert</span>(u.host == <span class="s">&quot;::1&quot;</span> &amp;&amp; u.port == <span class="n">5432</span>);
 <span class="p">assert</span>(u.database == <span class="s">&quot;app&quot;</span>);
@@ -17896,7 +17950,21 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <span class="p">Result</span>&lt;<span class="p">PgUrl</span>, <span class="p">PgError</span>&gt; no_user = <span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://db.example/shop&quot;</span>);
 <span class="p">assert</span>(<span class="p">Result</span>::is_err(&amp;no_user));
 <span class="p">assert</span>(<span class="p">Result</span>::is_err(&amp;<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://me@h/db%00options%00-c%20x=y&quot;</span>)));
-<span class="p">assert</span>(<span class="p">Result</span>::is_err(&amp;<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://me%00x@h/db&quot;</span>)));</code></pre></figure>
+<span class="p">assert</span>(<span class="p">Result</span>::is_err(&amp;<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://me%00x@h/db&quot;</span>)));
+<span class="c">// Report 428: a parameter not taken is named, not called malformed.</span>
+<span class="k">match</span> (<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://me:pw@h/db?sslmode=require&quot;</span>))
+{
+    <span class="p">Err</span>(e) : <span class="p">assert</span>(<span class="p">PgError</span>::text(&amp;e) == <span class="s">&quot;`sslmode=require` is not supported: use `sslmode=verify-full` (TLS, the server&#x27;s certificate checked against the trusted roots) or `sslmode=disable` (no encryption)&quot;</span>),
+    <span class="p">Ok</span>(_)  : <span class="p">assert</span>(<span class="k">false</span>),
+}
+<span class="k">match</span> (<span class="p">PgUrl</span>::<span class="p">parse</span>(<span class="s">&quot;postgres://me:pw@h/db?application_name=api&amp;sslmode=disable&quot;</span>))
+{
+    <span class="p">Err</span>(e) : <span class="p">assert</span>(<span class="p">PgError</span>::text(&amp;e) == <span class="s">&quot;the connection URL&#x27;s parameter `application_name` is not supported: only `sslmode` is read&quot;</span>),
+    <span class="p">Ok</span>(_)  : <span class="p">assert</span>(<span class="k">false</span>),
+}
+<span class="c">// Reports 429, 435: the parameter limit and a missing password named.</span>
+<span class="p">assert</span>(<span class="p">PgError</span>::text(&amp;TooManyParameters(<span class="n">70000</span>)) == <span class="s">&quot;a statement takes at most 65535 parameters (this one has 70000): send the rows in batches&quot;</span>);
+<span class="p">assert</span>(<span class="p">PgError</span>::text(&amp;NoPassword) != <span class="p">PgError</span>::text(&amp;AuthFailed));</code></pre></figure>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-database-postgres-PgValue" class="stdref-item"><code>PgValue</code> <span class="std-file">enum</span></h4>
@@ -17960,7 +18028,7 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <h4 id="stdref-std-database-postgres-PgRow-get_datetime" class="stdref-item"><code>PgRow::get_datetime</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">PgRow</span>::get_datetime(<span class="t">ref</span>&lt;<span class="p">PgRow</span>, <span class="t">shared</span>&gt; r, <span class="t">usize</span> i) : <span class="p">Option</span>&lt;<span class="p">DateTime</span>&gt;</code></pre></figure>
 <p>The cell at column <code>i</code> of <code>r</code> read as a moment by <code>DateTime::from_iso</code>.</p>
-<p>That reads PostgreSQL&#x27;s text for a <code>timestamptz</code> (<code>2023-11-15 09:13:20+11</code>, converted to UTC), a <code>timestamp</code> (<code>2023-11-14 22:13:20</code>, no zone: the fields as written) and a <code>date</code> (its midnight), as the server writes them in its default <code>DateStyle</code>, ISO. A fraction of the seconds is dropped; for milliseconds read the text with <code>unix_ms_from_iso(Option::unwrap(PgRow::get(&amp;row, i)))</code>. <code>None</code> for NULL, past the last column, or text of another form (<code>infinity</code>, a year <code>BC</code>, another <code>DateStyle</code>).</p>
+<p>That reads PostgreSQL&#x27;s text for a <code>timestamptz</code> (<code>2023-11-15 09:13:20+11</code>, converted to UTC; an offset with seconds too, <code>1890-01-01 00:19:32+00:19:32</code>, as the server writes a local mean time for an old date), a <code>timestamp</code> (<code>2023-11-14 22:13:20</code>, no zone: the fields as written) and a <code>date</code> (its midnight), as the server writes them in its default <code>DateStyle</code>, ISO. A fraction of the seconds is dropped; for milliseconds read the text with <code>unix_ms_from_iso(Option::unwrap(PgRow::get(&amp;row, i)))</code>. <code>None</code> for NULL, past the last column, or text of another form (<code>infinity</code>, a year <code>BC</code>, another <code>DateStyle</code>).</p>
 <figure class="code"><div class="code-head"><span class="code-title">Example: A typed read gives <code>None</code> for text of another form, as for NULL and past the last column</span><span class="badge ok">runs</span></div><pre><code><span class="p">Vec</span>&lt;<span class="p">Option</span>&lt;<span class="p">String</span>&gt;&gt; cells = <span class="p">Vec</span>::new();
 <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> cells, <span class="p">Some</span>(<span class="s">&quot;42&quot;</span>));
 <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> cells, <span class="p">Some</span>(<span class="s">&quot;t&quot;</span>));
@@ -18020,7 +18088,7 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <h4 id="stdref-std-database-postgres-PgConnection-query" class="stdref-item"><code>PgConnection::query</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">PgConnection</span>::query(<span class="t">ref</span>&lt;<span class="p">PgConnection</span>, <span class="t">exclusive</span>&gt; c, <span class="p">StringView</span> sql, <span class="t">slice</span>&lt;<span class="p">PgValue</span>, <span class="t">shared</span>&gt; params) : <span class="p">Result</span>&lt;<span class="p">PgResult</span>, <span class="p">PgError</span>&gt;</code></pre></figure>
 <p>Runs one statement with <code>$1</code>, <code>$2</code>, ... bound to <code>params</code>, and gives its result.</p>
-<p>A server error is <code>Err(Server(e))</code> once the server is ready again, and the connection stays usable (unless the server ended the session: a <code>FATAL</code> error is given as <code>Server(e)</code> too, and the connection is then closed); <code>Err(ResultTooLarge)</code> when the rows exceed <code>max_result</code>, also leaving it usable. A <code>COPY</code> is <code>Err(Unsupported(_))</code>, the connection usable. A network or protocol failure closes the connection, and every later call gives <code>Err(Disconnected)</code>. Transactions are statements: <code>BEGIN</code>, <code>COMMIT</code>, <code>ROLLBACK</code>.</p>
+<p>A server error is <code>Err(Server(e))</code> once the server is ready again, and the connection stays usable (unless the server ended the session: a <code>FATAL</code> error is given as <code>Server(e)</code> too, and the connection is then closed); <code>Err(ResultTooLarge)</code> when the rows exceed <code>max_result</code>, also leaving it usable; <code>Err(TooManyParameters(n))</code> for more than 65 535 parameters, nothing sent. A <code>COPY</code> is <code>Err(Unsupported(_))</code>, the connection usable. A network or protocol failure closes the connection, and every later call gives <code>Err(Disconnected)</code>. Transactions are statements: <code>BEGIN</code>, <code>COMMIT</code>, <code>ROLLBACK</code>.</p>
 <p>When the reply does not come within the connection&#x27;s timeout, the statement is cancelled (a CancelRequest, as libpq&#x27;s <code>PQcancel</code> sends) and the reply waited for once more: what is given is then what the server did, a cancelled statement&#x27;s <code>Err(Server(e))</code> (SQLSTATE <code>57014</code>) or the result of a statement that completed first, and the connection stays usable. Only when that wait times out as well is the connection closed with <code>Err(PgNetFailure(TimedOut))</code>, and the statement may then have completed or not. <code>PgConnection::set_timeout_ms</code> sets a longer timeout, or none. A statement without parameters takes an empty slice: <code>array&lt;PgValue, 0&gt; none = [];</code> and <code>&amp;none</code> (a bare <code>&amp;[]</code> is an <code>array&lt;i32, 0&gt;</code>).</p>
 </div>
 <div class="stdref-entry">
@@ -18062,17 +18130,14 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <li><code>Err(Invalid(i))</code> at the first byte that does not fit, or the length when the text stops short.</li>
 <li><code>Err(OutOfRange)</code> for a number beyond <code>f64</code>, or arrays and objects nested deeper than 512.</li>
 </ul>
+<p><code>Json::describe_error</code> gives any of them as a message with its line and column.</p>
 <p>In a string, a surrogate pair written as two <code>\u</code> escapes is joined, and a lone surrogate becomes U+FFFD.</p>
-<figure class="code"><div class="code-head"><span class="code-title">Example: The error names the byte where the text stops fitting</span><span class="badge ok">runs</span></div><pre><code><span class="k">match</span> (<span class="p">Json</span>::<span class="p">parse</span>(<span class="s">&quot;[1, 2&quot;</span>))
-{
-    <span class="p">Err</span>(Invalid(i)) : <span class="p">assert</span>(i == <span class="n">5</span>),
-    _               : <span class="p">assert</span>(<span class="k">false</span>),
-}
-<span class="k">match</span> (<span class="p">Json</span>::<span class="p">parse</span>(<span class="s">&quot;[1] x&quot;</span>))
-{
-    <span class="p">Err</span>(Invalid(i)) : <span class="p">assert</span>(i == <span class="n">4</span>),
-    _               : <span class="p">assert</span>(<span class="k">false</span>),
-}</code></pre></figure>
+</div>
+<div class="stdref-entry">
+<h4 id="stdref-std-encoding-json-Json-describe_error" class="stdref-item"><code>Json::describe_error</code> <span class="std-file">fn</span></h4>
+<figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Json</span>::describe_error(<span class="t">ref</span>&lt;<span class="p">ParseError</span>, <span class="t">shared</span>&gt; e, <span class="p">StringView</span> text) : <span class="p">String</span></code></pre></figure>
+<p>The error <code>Json::parse(text)</code> gave, as a message for a person, with its place in <code>text</code>.</p>
+<p><code>ParseError::describe</code>&#x27;s message (<code>line 2, column 1: unexpected &#x27;}&#x27;</code>), and for <code>OutOfRange</code> the number or the nesting at fault: <code>line 2, column 7: 1e400 is out of range for a JSON number (an f64, at most about 1.8e308)</code>, <code>line 1, column 513: arrays and objects nested deeper than 512</code>. <code>e</code> is the error <code>Json::parse</code> gave for <code>text</code>.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-encoding-json-Json-text" class="stdref-item"><code>Json::text</code> <span class="std-file">fn</span></h4>
@@ -18295,7 +18360,7 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <h4 id="stdref-std-encoding-toml-Toml-describe_error" class="stdref-item"><code>Toml::describe_error</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> Toml::describe_error(<span class="t">ref</span>&lt;<span class="p">ParseError</span>, <span class="t">shared</span>&gt; e, <span class="p">StringView</span> text) : <span class="p">String</span></code></pre></figure>
 <p>The error <code>Toml::parse(text)</code> gave, as a message for a person: <code>ParseError::describe</code>&#x27;s, with TOML&#x27;s reason.</p>
-<p><code>line 3, column 1: name is defined twice</code> for a key or a table defined twice (or added to a table the format has closed); <code>line 1, column 7: 2026-13-01 is not a date or time (a field beyond its range)</code> for a month 13; otherwise <code>ParseError::describe(e, text)</code>. <code>e</code> is the error <code>Toml::parse</code> gave for <code>text</code>.</p>
+<p><code>line 3, column 1: name is defined twice</code> for a key or a table defined twice (or added to a table the format has closed); <code></code>line 3, column 1: <code>port</code> is already a value, so <code>port.tls</code> cannot make it a table<code></code> where a value is in the way of a dotted key or a header; <code>line 1, column 7: 2026-13-01 is not a date or time (a field beyond its range)</code> for a month 13; for <code>OutOfRange</code>, the number or the nesting with its place (<code>line 2, column 13: 99999999999999999999 is out of range for an integer (an i64, …)</code>); otherwise <code>ParseError::describe(e, text)</code>. <code>e</code> is the error <code>Toml::parse</code> gave for <code>text</code>.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-encoding-toml-Toml-text" class="stdref-item"><code>Toml::text</code> <span class="std-file">fn</span></h4>
