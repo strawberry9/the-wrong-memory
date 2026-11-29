@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.112803</div>
+<div class="sub">Specification edition 2026.112901</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.112803</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.112901</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -497,29 +497,18 @@ from that one file, and <code>cobc --run main.cb</code> runs it, with nothing el
 <h4>How long a build takes, and <code>--lto</code></h4>
 <p><code>cobc</code> writes the program's C, the <code>std</code> it reaches included, as one file, and the
 C compiler compiles it as one file with no link-time optimisation. A program that uses little of <code>std</code>
-builds in a second or two. One that reaches much of it takes longer: <code>http_get</code> brings in the HTTP
-client, TLS, X.509 and compression, some 94,000 lines of C, and a nine-line program calling it builds in
-about 28 s at the default <code>-O 2</code> and 19 s at <code>-O 0</code> on a four-core machine (measured with other builds
-running), of which about 5 s is <code>cobc</code>'s own work and the rest the C compiler. Every build is an honest
+builds quickly. One that reaches much of it takes longer: <code>http_get</code> brings in the HTTP
+client, TLS, X.509 and compression, and most of its build time is the C compiler's, not <code>cobc</code>'s. <code>-O 0</code> builds
+faster than the default <code>-O 2</code>. Every build is an honest
 compile: <code>cobc</code> keeps no cache of earlier builds, so building a program again costs the whole time
 again.</p>
 <p><code>cobc --lto</code> compiles a large program's C in parts instead, at most eight, all at
 once on the machine's cores, and links them with link-time optimisation where the C compiler has it
 (GCC's <code>-flto</code>; Clang's ThinLTO, through Clang's own <code>lld</code> or through <code>gold</code>); a program of under a
-megabyte of C stays one part. Measured once each in both forms under the same load:</p>
-<table>
-<thead><tr><th>Program</th><th>one file (default)</th><th><code>--lto</code></th></tr></thead>
-<tbody>
-<tr><td>the <code>http_get</code> program, GCC, <code>-O 2</code> / <code>-O 0</code></td><td>27.7 s / 19.4 s</td><td>22.3 s / 14.5 s</td></tr>
-<tr><td><code>showcase/tier12/dns_over_http.cb</code>, GCC / Clang</td><td>48.1 s / 53.6 s</td><td>44.0 s / 36.5 s</td></tr>
-<tr><td><code>showcase/tier11/token_gate.cb</code>, GCC / Clang</td><td>49.4 s / 57.2 s</td><td>47.9 s / 39.8 s</td></tr>
-<tr><td>the compiler itself (<code>impl/cobc/main.cb</code>), GCC</td><td>880 s</td><td>488 s (the one-file build ran under twice the load)</td></tr>
-</tbody>
-</table>
-<p>The programs it builds are a few per cent larger and run about as fast. On the
-benchmark workloads (<code>bench/</code>), each one part in either form, the instruction counts are within 4%:
-GCC's <code>-flto</code> on one file changes its inlining, and <code>hashcount</code> then runs 4% more instructions. The
-compiler built with <code>--lto</code> is 9% larger and runs 4% more instructions, 7–9% slower (writing a large program's C, or checking itself), which is why <code>impl/build.sh</code> builds every tool as one file. So
+megabyte of C stays one part.</p>
+<p>The programs it builds are slightly larger and run about as fast. GCC's <code>-flto</code> on one
+file changes its inlining, so an individual program can run slightly more or fewer instructions. The
+compiler itself built with <code>--lto</code> is larger and runs somewhat slower, which is why <code>impl/build.sh</code> builds every tool as one file. So
 <code>--lto</code> is worth it for the edit-and-build loop of a large program on a machine with cores to spare,
 most of all with Clang; for the build you keep, and for a small program, the default is as good or
 better. Either way the program behaves the same.</p>
@@ -641,9 +630,8 @@ loops faster: a loop of a few iterations known before it runs, such as <code>for
 unrolled whole, as GCC does at <code>-O3</code> and Rust's compiler at <code>-O</code>. A program that links its own C code (<code>extern &quot;./mine.c&quot;;</code>, §20) also
 needs that code compiled and added before <code>-lcbrt</code>; <code>cobc -v</code> shows both commands. The last two
 options only make the executable smaller: they leave out the parts of the runtime the program does
-not use, and the runtime's debug information (a hello world is about 54 KB with them, 0.5 MB
-without); drop them if you link a <code>-g</code> build to debug. <code>cobc -s</code> also leaves out the symbol table
-(<code>--strip-all</code> in place of <code>--strip-debug</code>, about 44 KB), which only profilers and debuggers read.</p>
+not use, and the runtime's debug information (a hello world is much smaller with them); drop them if you link a <code>-g</code> build to debug. <code>cobc -s</code> also leaves out the symbol table
+(<code>--strip-all</code> in place of <code>--strip-debug</code>), which only profilers and debuggers read.</p>
 <div class="callout warn"><div class="callout-title">Watch out</div>The generated C is for reading and experimenting, not for keeping or editing by
 hand. Its names are internal and change between versions of <code>cobc</code>, and it is only correct with the
 <code>libcbrt.a</code> built alongside the same <code>cobc</code>. <code>cobc</code> refuses a mismatched runtime, but a build by hand
@@ -1820,9 +1808,8 @@ compile-time constant only.</p>
 <code>checked_</code> operations. They differ on what plain <code>+</code> does when it overflows. In Rust it panics in
 a debug build and wraps in a release build unless overflow checks are turned on; a shipped program
 usually wraps. In CobaltC it is a fault, always (<a href="#s06">§06</a>): there is no build in which an overflow is silent. The compiled cost of that
-choice is measurable and modest (<a href="#perf">P</a>): on the repository's benchmarks a CobaltC
-program compiled through C runs between about the same time as the Rust program and about twice
-it, and much of the gap is the arithmetic checks that a Rust release build leaves out.</p>
+choice is modest (<a href="#perf">P</a>, and <code>bench/RESULTS.md</code> in the repository): a CobaltC
+program compiled through C runs as fast as the Rust program on some workloads and slower on others, and much of the gap is the arithmetic checks that a Rust release build leaves out.</p>
 <h3 id="rust-threads">Threads</h3>
 <p>Rust makes a data race a type error: a value crosses to another thread only if it is
 <code>Send</code>, is shared only if it is <code>Sync</code>, and <code>spawn</code> requires what it captures to live for the whole
@@ -5032,10 +5019,9 @@ mask, which replaces a branch inside the loop.</p>
 4 255
 </pre></div></figure>
 <p>How much a vector gains depends on the machine and the C compiler. On a processor with only
-128-bit SSE registers, an 8-lane <code>f32</code> dot product ran about twice as fast as the scalar loop with GCC
-and over three times as fast with Clang; with AVX2 (<code>cobc -march=native</code> on such a machine) the 8
-lanes fit one register. Data far larger than the cache is limited by memory bandwidth whichever form
-you write.</p>
+128-bit SSE registers an 8-lane <code>f32</code> vector is handled as two registers; with AVX2 (<code>cobc -march=native</code>
+on such a machine) the 8 lanes fit one register. Data far larger than the cache is limited by memory
+bandwidth whichever form you write.</p>
 <h3>Types declared inside a function</h3>
 <p>A <code>struct</code>, <code>enum</code> or <code>bitstruct</code> used by one function can be declared inside it, as a
 statement, and so can its functions, <code>fn T::name(…)</code> (a destructor too). It is an ordinary type whose <em>name</em> is
@@ -6952,13 +6938,13 @@ other thread. Where threads do meet:</p>
 <ul>
 <li><strong>Data reached through a reference to another thread's</strong> (<code>spawn(f, &amp;v)</code>) stays the owner's, and each access through it is checked against the owner's records too. It works, and costs a little more on every access than data the thread owns.</li>
 <li><strong>Waiting</strong> — on <code>join</code>, on a <code>lock</code> someone else holds, on a full or empty <code>Channel</code> — stops only the waiting thread, which spins briefly before it sleeps: most waits for a lock are short. Locking, sending and receiving involve no other thread's checks.</li>
-<li><strong>A block that only reads and writes through its guard</strong> (<code>{ auto g = lock(&amp;m); *g += 1; }</code>, plain data inside, no early <code>return</code>) costs a lock and an unlock and no guard object: <code>cobc</code> makes none for it. The lock lives in the mutex's own state cells (its holder, whether a thread waits, whether it is poisoned): an uncontended lock and its unlock are one compare-and-swap each plus the thread's note of what it holds, which is what finds deadlocks and poisons a failed thread's mutexes; about 30 ns a lock, against 11 ns for C's <code>pthread_mutex_lock</code> and unlock.</li>
+<li><strong>A block that only reads and writes through its guard</strong> (<code>{ auto g = lock(&amp;m); *g += 1; }</code>, plain data inside, no early <code>return</code>) costs a lock and an unlock and no guard object: <code>cobc</code> makes none for it. The lock lives in the mutex's own state cells (its holder, whether a thread waits, whether it is poisoned): an uncontended lock and its unlock are one compare-and-swap each plus the thread's note of what it holds, which is what finds deadlocks and poisons a failed thread's mutexes, so a lock costs more than C's <code>pthread_mutex_lock</code> and unlock.</li>
 <li><strong>Running code of the program on a value's end</strong> — a destructor you wrote, a <code>fn</code> value, a <code>Box</code> — briefly pauses the other threads' checks. Everything else the runtime does at a block's end stays within the threads involved.</li>
 </ul>
 <p>So the program that runs fastest in parallel gives each thread its work: move a chunk of the
 data into the thread (an argument it takes by value, which then belongs to it) and hand the result
 back through <code>join</code> or a <code>Channel</code>. The performance chapter's <a href="#perf-threads">Threads</a>
-section has the figures.</p>
+section says more.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Each thread its own data</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> total(<span class="p">Vec</span>&lt;<span class="t">u64</span>&gt; chunk) : <span class="t">u64</span>
@@ -7334,7 +7320,7 @@ write on line 18:</p>
 <li><strong>Is it the compiler or the rules?</strong> Every outcome <code>cobc</code> shows, with any C compiler and with <code>--all-checks</code>, must be in the model's set. One outside it is a bug in <code>cobc</code> or in the model, worth a report with both outputs; one inside it is what the rules allow, and its witness shows the schedule that leads to it.</li>
 <li><strong>Learning the rules.</strong> A small program and its witnesses show exactly when a reference starts and stops conflicting, when a lent place comes back, and where a wait can never end.</li>
 <li><strong>Not for running programs.</strong> The fragment is small: <code>i32</code> values with <code>+</code> and <code>&gt;</code>, references to them, two structs with fixed names (<code>Hold</code>, holding an exclusive reference, and <code>Job</code>, holding a handle), <code>Vec</code>s of <code>i32</code>, of exclusive references and of handles, two-element arrays, slices, closures, <code>mutex&lt;i32&gt;</code>, channels of exclusive references, <code>Atomic&lt;i32&gt;</code> and atomic statics, <code>if</code>, <code>while</code>, <code>match</code> on an <code>Option</code> and <code>printf(&quot;%v\n&quot;, e)</code>, and functions of your own over those types. <code>impl/model/README.md</code> lists it exactly. A program outside it is refused, with exit status 2 and a message naming the line where the model stopped reading: for a parameter <code>u8 b</code>, that the type <code>u8</code> is outside the fragment; for a local <code>i64 x = 1;</code> or a <code>for</code> loop, only the token it did not expect.</li>
-<li><strong>Not for large programs.</strong> Every interleaving is explored, so the work grows quickly with threads and steps: the 315 programs of the project's sample take about five seconds together, but three threads that each lock a mutex and add to it reach the model's limit of 3,000,000 states in about 45 seconds, and the set then includes the outcome <code>too-big</code>: incomplete, not wrong.</li>
+<li><strong>Not for large programs.</strong> Every interleaving is explored, so the work grows quickly with threads and steps: the project's sample programs are small enough to explore at once, but three threads that each lock a mutex and add to it reach the model's limit of 3,000,000 states, and the set then includes the outcome <code>too-big</code>: incomplete, not wrong.</li>
 <li><strong>Not a proof.</strong> It covers the program you give it, in the fragment. What it establishes beside the proofs, the certificate and the test suites is in <code>spec/ASSURANCE.md</code>.</li>
 </ul>
 <h4>Using it on a directory, in tests and in CI</h4>
@@ -8030,13 +8016,13 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <table class="std-inv">
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
-<tr><td>Types</td><td><a href="#stdref-std-text-ParseError"><code>ParseError</code></a>, <code class="priv">Parts</code>, <a href="#stdref-std-text-String"><code>String</code></a>, <a href="#stdref-std-text-StringView"><code>StringView</code></a>, <a href="#stdref-std-text-Utf8Error"><code>Utf8Error</code></a></td></tr>
-<tr><td>Functions</td><td><a href="#stdref-std-text-ascii_is_alnum"><code>ascii_is_alnum</code></a>, <a href="#stdref-std-text-ascii_is_alpha"><code>ascii_is_alpha</code></a>, <a href="#stdref-std-text-ascii_is_digit"><code>ascii_is_digit</code></a>, <a href="#stdref-std-text-ascii_is_lower"><code>ascii_is_lower</code></a>, <a href="#stdref-std-text-ascii_is_space"><code>ascii_is_space</code></a>, <a href="#stdref-std-text-ascii_is_upper"><code>ascii_is_upper</code></a>, <a href="#stdref-std-text-ascii_to_lower"><code>ascii_to_lower</code></a>, <a href="#stdref-std-text-ascii_to_upper"><code>ascii_to_upper</code></a>, <code class="priv">byte_index_from</code>, <code class="priv">invisible_char</code>, <code class="priv">invisible_name</code>, <code class="priv">parse_bytes</code>, <code class="priv">space_run_end</code>, <a href="#stdref-std-text-sprintf"><code>sprintf</code><sup class="nat">n</sup></a>, <code class="priv">utf8_code_point</code>, <code class="priv">utf8_error_at</code></td></tr>
+<tr><td>Types</td><td><a href="#stdref-std-text-ParseError"><code>ParseError</code></a>, <code class="priv">Parts</code>, <code class="priv">PartsPos</code>, <a href="#stdref-std-text-String"><code>String</code></a>, <a href="#stdref-std-text-StringView"><code>StringView</code></a>, <a href="#stdref-std-text-Utf8Error"><code>Utf8Error</code></a></td></tr>
+<tr><td>Functions</td><td><a href="#stdref-std-text-ascii_is_alnum"><code>ascii_is_alnum</code></a>, <a href="#stdref-std-text-ascii_is_alpha"><code>ascii_is_alpha</code></a>, <a href="#stdref-std-text-ascii_is_digit"><code>ascii_is_digit</code></a>, <a href="#stdref-std-text-ascii_is_lower"><code>ascii_is_lower</code></a>, <a href="#stdref-std-text-ascii_is_space"><code>ascii_is_space</code></a>, <a href="#stdref-std-text-ascii_is_upper"><code>ascii_is_upper</code></a>, <a href="#stdref-std-text-ascii_to_lower"><code>ascii_to_lower</code></a>, <a href="#stdref-std-text-ascii_to_upper"><code>ascii_to_upper</code></a>, <code class="priv">byte_index_from</code>, <code class="priv">invisible_char</code>, <code class="priv">invisible_name</code>, <code class="priv">parse_bytes</code>, <code class="priv">range_text_at</code>, <code class="priv">space_run_end</code>, <a href="#stdref-std-text-sprintf"><code>sprintf</code><sup class="nat">n</sup></a>, <code class="priv">utf8_code_point</code>, <code class="priv">utf8_error_at</code></td></tr>
 <tr><td><code>Utf8Error::</code></td><td><a href="#stdref-std-text-Utf8Error-text"><code>text</code></a></td></tr>
 <tr><td><code>ParseError::</code></td><td><a href="#stdref-std-text-ParseError-describe"><code>describe</code></a>, <a href="#stdref-std-text-ParseError-text"><code>text</code></a></td></tr>
 <tr><td><code>String::</code></td><td><a href="#stdref-std-text-String-append"><code>append</code></a>, <code class="priv">append_str</code>, <code class="priv">append_string</code>, <code class="priv">append_text</code>, <code class="priv">append_view</code>, <a href="#stdref-std-text-String-appendf"><code>appendf</code><sup class="nat">n</sup></a>, <code class="priv">as_bytes</code>, <a href="#stdref-std-text-String-as_view"><code>as_view</code></a>, <a href="#stdref-std-text-String-char_count"><code>char_count</code></a>, <a href="#stdref-std-text-String-chars"><code>chars</code></a>, <a href="#stdref-std-text-String-clear"><code>clear</code></a>, <a href="#stdref-std-text-String-clone"><code>clone</code></a>, <a href="#stdref-std-text-String-code_point"><code>code_point</code></a>, <a href="#stdref-std-text-String-contains"><code>contains</code></a>, <a href="#stdref-std-text-String-copy"><code>copy</code></a>, <code class="priv">copy_str</code>, <a href="#stdref-std-text-String-ends_with"><code>ends_with</code></a>, <code class="priv">eq</code>, <a href="#stdref-std-text-String-eq_str"><code>eq_str</code></a>, <a href="#stdref-std-text-String-eq_view"><code>eq_view</code></a>, <a href="#stdref-std-text-String-find"><code>find</code></a>, <a href="#stdref-std-text-String-from_c"><code>from_c</code></a>, <a href="#stdref-std-text-String-from_str"><code>from_str</code></a>, <a href="#stdref-std-text-String-from_utf8"><code>from_utf8</code></a>, <a href="#stdref-std-text-String-from_view"><code>from_view</code></a>, <a href="#stdref-std-text-String-into_bytes"><code>into_bytes</code></a>, <a href="#stdref-std-text-String-join"><code>join</code></a>, <a href="#stdref-std-text-String-len"><code>len</code></a>, <code class="priv">less</code>, <a href="#stdref-std-text-String-lines"><code>lines</code></a>, <a href="#stdref-std-text-String-new"><code>new</code></a>, <a href="#stdref-std-text-String-parse"><code>parse</code></a>, <code class="priv">part</code>, <a href="#stdref-std-text-String-push_ascii"><code>push_ascii</code></a>, <a href="#stdref-std-text-String-push_code_point"><code>push_code_point</code></a>, <a href="#stdref-std-text-String-replace"><code>replace</code></a>, <a href="#stdref-std-text-String-reserve"><code>reserve</code></a>, <code class="priv">same_str</code>, <code class="priv">same_view</code>, <a href="#stdref-std-text-String-split"><code>split</code></a>, <a href="#stdref-std-text-String-split_whitespace"><code>split_whitespace</code></a>, <a href="#stdref-std-text-String-starts_with"><code>starts_with</code></a>, <a href="#stdref-std-text-String-strip_prefix"><code>strip_prefix</code></a>, <a href="#stdref-std-text-String-strip_suffix"><code>strip_suffix</code></a>, <a href="#stdref-std-text-String-to_ascii_lower"><code>to_ascii_lower</code></a>, <a href="#stdref-std-text-String-to_ascii_upper"><code>to_ascii_upper</code></a>, <a href="#stdref-std-text-String-trim"><code>trim</code></a>, <a href="#stdref-std-text-String-trim_end"><code>trim_end</code></a>, <a href="#stdref-std-text-String-trim_start"><code>trim_start</code></a>, <a href="#stdref-std-text-String-truncate"><code>truncate</code></a>, <a href="#stdref-std-text-String-view"><code>view</code></a></td></tr>
 <tr><td><code>StringView::</code></td><td><a href="#stdref-std-text-StringView-as_bytes"><code>as_bytes</code></a>, <code class="priv">at</code>, <code class="priv">boundary</code>, <a href="#stdref-std-text-StringView-char_count"><code>char_count</code></a>, <a href="#stdref-std-text-StringView-chars"><code>chars</code></a>, <a href="#stdref-std-text-StringView-code_point"><code>code_point</code></a>, <a href="#stdref-std-text-StringView-contains"><code>contains</code></a>, <a href="#stdref-std-text-StringView-ends_with"><code>ends_with</code></a>, <code class="priv">eq</code>, <a href="#stdref-std-text-StringView-eq_str"><code>eq_str</code></a>, <a href="#stdref-std-text-StringView-find"><code>find</code></a>, <a href="#stdref-std-text-StringView-from_utf8"><code>from_utf8</code></a>, <a href="#stdref-std-text-StringView-join"><code>join</code></a>, <a href="#stdref-std-text-StringView-len"><code>len</code></a>, <code class="priv">less</code>, <a href="#stdref-std-text-StringView-lines"><code>lines</code></a>, <a href="#stdref-std-text-StringView-of"><code>of</code></a>, <a href="#stdref-std-text-StringView-parse"><code>parse</code></a>, <a href="#stdref-std-text-StringView-parse_radix"><code>parse_radix</code></a>, <code class="priv">part</code>, <code class="priv">ptr</code>, <a href="#stdref-std-text-StringView-replace"><code>replace</code></a>, <a href="#stdref-std-text-StringView-rfind"><code>rfind</code></a>, <code class="priv">same_str</code>, <code class="priv">space</code>, <a href="#stdref-std-text-StringView-split"><code>split</code></a>, <a href="#stdref-std-text-StringView-split_whitespace"><code>split_whitespace</code></a>, <a href="#stdref-std-text-StringView-starts_with"><code>starts_with</code></a>, <a href="#stdref-std-text-StringView-strip_prefix"><code>strip_prefix</code></a>, <a href="#stdref-std-text-StringView-strip_suffix"><code>strip_suffix</code></a>, <a href="#stdref-std-text-StringView-sub"><code>sub</code></a>, <a href="#stdref-std-text-StringView-to_ascii_lower"><code>to_ascii_lower</code></a>, <a href="#stdref-std-text-StringView-to_ascii_upper"><code>to_ascii_upper</code></a>, <a href="#stdref-std-text-StringView-trim"><code>trim</code></a>, <a href="#stdref-std-text-StringView-trim_end"><code>trim_end</code></a>, <a href="#stdref-std-text-StringView-trim_start"><code>trim_start</code></a></td></tr>
-<tr><td><code>Parts::</code></td><td><code class="priv">bound</code>, <code class="priv">chars</code>, <code class="priv">lines</code>, <code class="priv">next</code>, <code class="priv">split</code>, <code class="priv">words</code></td></tr>
+<tr><td><code>Parts::</code></td><td><code class="priv">bound</code>, <code class="priv">chars</code>, <code class="priv">find_from</code>, <code class="priv">lines</code>, <code class="priv">split</code>, <code class="priv">step</code>, <code class="priv">words</code></td></tr>
 </tbody>
 </table>
 <h4 id="stdmod-std-io"><code>std::io</code> <span class="std-file">impl/std/io.cb</span></h4>
@@ -8317,8 +8303,8 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><a href="#stdref-std-encoding-json-Json"><code>Json</code></a>, <a href="#stdref-std-encoding-json-JsonMember"><code>JsonMember</code></a>, <code class="priv">JsonReader</code>, <code class="priv">JsonStr</code></td></tr>
-<tr><td>Functions</td><td><code class="priv">json_digits_end</code>, <code class="priv">json_hex4</code>, <code class="priv">json_indent</code>, <code class="priv">json_number</code>, <code class="priv">json_number_end</code>, <code class="priv">json_quote</code>, <code class="priv">json_quote_bytes</code>, <code class="priv">json_space_end</code>, <code class="priv">json_string</code>, <code class="priv">json_write</code></td></tr>
-<tr><td><code>Json::</code></td><td><a href="#stdref-std-encoding-json-Json-as_array"><code>as_array</code></a>, <a href="#stdref-std-encoding-json-Json-as_bool"><code>as_bool</code></a>, <a href="#stdref-std-encoding-json-Json-as_f64"><code>as_f64</code></a>, <a href="#stdref-std-encoding-json-Json-as_i64"><code>as_i64</code></a>, <a href="#stdref-std-encoding-json-Json-as_object"><code>as_object</code></a>, <a href="#stdref-std-encoding-json-Json-as_text"><code>as_text</code></a>, <a href="#stdref-std-encoding-json-Json-at"><code>at</code></a>, <a href="#stdref-std-encoding-json-Json-describe_error"><code>describe_error</code></a>, <a href="#stdref-std-encoding-json-Json-get"><code>get</code></a>, <a href="#stdref-std-encoding-json-Json-is_null"><code>is_null</code></a>, <a href="#stdref-std-encoding-json-Json-key_index"><code>key_index</code></a>, <a href="#stdref-std-encoding-json-Json-lookup"><code>lookup</code></a>, <a href="#stdref-std-encoding-json-Json-parse"><code>parse</code></a>, <a href="#stdref-std-encoding-json-Json-pretty"><code>pretty</code></a>, <a href="#stdref-std-encoding-json-Json-push"><code>push</code></a>, <a href="#stdref-std-encoding-json-Json-push_member"><code>push_member</code></a>, <code class="priv">read</code>, <a href="#stdref-std-encoding-json-Json-set"><code>set</code></a>, <a href="#stdref-std-encoding-json-Json-text"><code>text</code></a></td></tr>
+<tr><td>Functions</td><td><code class="priv">json_digits_end</code>, <code class="priv">json_hex4</code>, <code class="priv">json_indent</code>, <code class="priv">json_number</code>, <code class="priv">json_quote</code>, <code class="priv">json_quote_bytes</code>, <code class="priv">json_space_end</code>, <code class="priv">json_string</code>, <code class="priv">json_write</code></td></tr>
+<tr><td><code>Json::</code></td><td><a href="#stdref-std-encoding-json-Json-as_array"><code>as_array</code></a>, <a href="#stdref-std-encoding-json-Json-as_bool"><code>as_bool</code></a>, <a href="#stdref-std-encoding-json-Json-as_f64"><code>as_f64</code></a>, <a href="#stdref-std-encoding-json-Json-as_i64"><code>as_i64</code></a>, <a href="#stdref-std-encoding-json-Json-as_object"><code>as_object</code></a>, <a href="#stdref-std-encoding-json-Json-as_text"><code>as_text</code></a>, <a href="#stdref-std-encoding-json-Json-at"><code>at</code></a>, <a href="#stdref-std-encoding-json-Json-get"><code>get</code></a>, <a href="#stdref-std-encoding-json-Json-is_null"><code>is_null</code></a>, <a href="#stdref-std-encoding-json-Json-key_index"><code>key_index</code></a>, <a href="#stdref-std-encoding-json-Json-lookup"><code>lookup</code></a>, <a href="#stdref-std-encoding-json-Json-parse"><code>parse</code></a>, <a href="#stdref-std-encoding-json-Json-pretty"><code>pretty</code></a>, <a href="#stdref-std-encoding-json-Json-push"><code>push</code></a>, <a href="#stdref-std-encoding-json-Json-push_member"><code>push_member</code></a>, <code class="priv">read</code>, <a href="#stdref-std-encoding-json-Json-set"><code>set</code></a>, <a href="#stdref-std-encoding-json-Json-text"><code>text</code></a></td></tr>
 <tr><td><code>JsonReader::</code></td><td><code class="priv">digits</code>, <code class="priv">number</code>, <code class="priv">peek</code>, <code class="priv">skip_space</code>, <code class="priv">text</code>, <code class="priv">value</code></td></tr>
 <tr><td>Constants</td><td><code class="priv">JSON_DEEP</code>, <code class="priv">JSON_NUMBER</code>, <code class="priv">MAX_DEPTH</code></td></tr>
 </tbody>
@@ -8629,7 +8615,9 @@ otherwise). Use it where bytes are the honest type, such as data handed to <code
 validator. Where a <code>slice&lt;u8, shared&gt;</code> is declared it is a slice of bytes that live as long as the
 program, as any array literal written out as literals is (D-0314): a binding, a struct's field or
 an argument can hold a magic number or a table without a named constant. A named constant's
-parts are borrowed the same way, <code>&amp;K[0..2]</code>.</p>
+parts are borrowed the same way, <code>&amp;K[0..2]</code>. A borrowed literal given where a shared slice is taken,
+<code>&amp;[1, 2, 3]</code>, has the slice's element type as well (<code>[Coerce-Slice-Literal-Borrowed]</code>, D-0344): <code>Vec&lt;u8&gt; v = Vec::from_slice(&amp;[1, 2, 3]);</code>
+makes three bytes, and an element that does not fit, <code>&amp;[1, 300]</code>, is refused.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Static bytes where a slice is declared</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">const</span> <span class="t">array</span>&lt;<span class="t">u8</span>, <span class="n">4</span>&gt; ELF = <span class="s">b&quot;\x7fELF&quot;</span>;
@@ -10301,8 +10289,8 @@ alternatives.</strong> <code>aes_gcm_seal</code> and <code>aes_gcm_open</code> a
 800-38D), for formats and protocols that require it: the key is 16, 24 or 32 bytes (AES-128, AES-192
 or AES-256), the nonce 12. <code>p256_private_key</code>, <code>p256_public_key</code> and <code>p256_ecdh</code> agree on a key over
 the P-256 curve; the public key is 65 bytes, and <code>None</code> means a key that must be refused. Where you
-choose, X25519 agrees on a key in about half the time P-256 takes; the two AEADs run at about the
-same speed (AES-128-GCM and ChaCha20-Poly1305 each about 50 ms a MiB here). All of these take the same steps
+choose, X25519 agrees on a key faster than P-256; the two AEADs run at about the
+same speed (AES-128-GCM and ChaCha20-Poly1305). All of these take the same steps
 whatever the secret bytes are, so their timing reveals nothing but lengths; a key or nonce of the
 wrong length is the fault <code>diag.crypto-length</code>.</p>
 <figure class="code"><div class="code-head"><span class="code-title">A key exchange and an encrypted message</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
@@ -10438,8 +10426,7 @@ verify, since each carries its own. Never store a plain <code>sha256</code> of a
 the formats that predate Argon2, <code>pbkdf2(kind, password, salt, iterations, len)</code> is PBKDF2 over
 HMAC, and <code>argon2id(password, salt, passes, memory_kib, lanes, len)</code> is the raw function.
 <code>blake2b(data, len)</code> (RFC 7693, up to 64 bytes, <code>Blake2b::new_keyed</code> for a keyed MAC) is the fast
-hash Argon2 is built on. <code>hash_password</code> touches 19 MiB of memory twice, word by word, in well
-under a second.</p>
+hash Argon2 is built on. <code>hash_password</code> touches 19 MiB of memory twice, word by word.</p>
 <p><strong>SHA-1</strong> is there too (<code>Sha1</code>, <code>sha1</code>, and <code>Sha1</code> as a <code>HashKind</code> for <code>hmac</code>,
 <code>pbkdf2</code> and <code>Hasher</code>, D-0181), because older protocols still require it: RFC 6238's one-time
 passwords default to HMAC-SHA-1, and git names its objects by it. It is legacy — collisions have been
@@ -10794,10 +10781,12 @@ tables, dotted keys, inline tables, the four string forms, integers in four base
 <code>Toml::set</code> and <code>Toml::push</code>. A document the format refuses — a key or table defined twice, a value
 added to a table a header or an inline table has closed, a bad escape, a month 13 — is
 <code>Err(Invalid(byte))</code>, with the byte of the offending key or value; an integer beyond <code>i64</code> is
-<code>Err(OutOfRange)</code>. <code>Toml::describe_error(&amp;e, &amp;text)</code> makes a message of it with TOML's reason and
-place: <code>line 2, column 1: a is defined twice</code>, <code></code>line 3, column 1: <code>port</code> is already a value, so
-<code>port.tls</code> cannot make it a table<code></code>, <code>line 2, column 13: 99999999999999999999 is out of range for an
-integer (…)</code>; <code>Json::describe_error</code> does the same for JSON. The reader passes the
+<code>Err(OutOfRangeAt(byte))</code>, which <code>ParseError::describe(&amp;e, &amp;text)</code> places (<code>line 2, column 13:
+99999999999999999999 is out of range</code>), as it places a JSON number beyond <code>f64</code>.
+<code>Toml::describe_error(&amp;e, &amp;text)</code> makes a message of an error with TOML's reason and place: <code>line 2,
+column 1: a is defined twice</code>, <code></code>line 3, column 1: <code>port</code> is already a value, so <code>port.tls</code> cannot
+make it a table<code></code>, <code>line 2, column 13: 99999999999999999999 is out of range for an integer (…)</code>. The
+reader passes the
 public toml-test suite for TOML 1.0.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Reading a configuration file</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
@@ -11929,9 +11918,14 @@ reported. Everything else is fixed by the language.</p>
 <p class="blurb">Measured advice for fast compiled programs: what costs time in cobc's output, and how to write code the compiler can see through.</p>
 <p>This chapter is about making compiled programs fast. Every piece of advice in it was
 measured: a small program written two or more ways, each way built by <code>cobc</code> at its default <code>-O2</code>
-under GCC and under Clang, and timed. The ratios quoted are from those runs, on the machine described
-in <code>bench/RESULTS.md</code>. They describe <code>cobc</code> as it is today. The compiler proves more with each
-release, so a gap measured here may close; where that is likely, the text says so.</p>
+under GCC and under Clang, and compared by the instructions it ran and by its time; the advice is
+checked again with each release. The chapter gives no figures, because they change with every release and
+every machine: it says which way is faster and, in words, by how much, so you know whether a change is
+worth making. To measure your own program, use <code>perf stat ./prog</code> (instructions and time),
+<code>cobc --report-tracking prog.cb</code> (where the compiler left checks to the run), <code>cobc --report-guards prog.cb</code>
+(which loops it guards) and <code>cobc -v</code> (what it decided); <code>bench/RESULTS.md</code> has the benchmark programs
+and the machine they were measured on. The compiler proves more with each release, so a gap described
+here may close; where that is likely, the text says so.</p>
 <h3 id="perf-workflow">A workflow by stage</h3>
 <table>
 <thead><tr><th>Stage</th><th>Command</th><th>What it costs and gives</th></tr></thead>
@@ -11951,12 +11945,14 @@ line ("Reading the C that <code>cobc</code> generates" in the Introduction).</p>
 <p>A compiled CobaltC program makes every check the specification requires, except those the
 compiler proves can never fail. Two kinds of check cost very differently:</p>
 <ul>
-<li><strong>Cheap checks</strong>, a compare and a branch the processor predicts: an index against a length, an addition for overflow. In a tight loop they cost a few per cent to a few tens of per cent.</li>
-<li><strong>Tracking</strong>, which the runtime library does for a value the compiler cannot reason about: it records each reference and access path as it is made, checks each access against the others (§08–§09), and retires them at the end of their statement or scope. This costs hundreds of nanoseconds per access, a hundred times a plain access or more.</li>
+<li><strong>Cheap checks</strong>, a compare and a branch the processor predicts: an index against a length, an addition for overflow. In a tight loop they cost a modest share of the loop's time.</li>
+<li><strong>Tracking</strong>, which the runtime library does for a value the compiler cannot reason about: it records each reference and access path as it is made, checks each access against the others (§08–§09), and retires them at the end of their statement or scope. This costs many times a plain access: in a loop that does little else, tens of times.</li>
 </ul>
 <p>So the advice that matters most is not about saving checks: it is about writing code whose
 values the compiler can see through, so that tracking is left out. The sections below are in order
-of how much they saved in the measurements.</p>
+of how much they saved in the measurements. Most of them matter only in a program that keeps tracking
+somewhere: in a program the compiler decided (next paragraphs), the forms they tell apart cost
+about the same, and <code>cobc --report-tracking</code> says whether yours is one.</p>
 <p>A program none of whose conflicts are left to the run, because the compiler refutes or proves every
 one of them before it runs, is <em>decided</em>, and <code>cobc</code> builds it with no tracking at all: no
 record of references, nothing retired at the end of a statement (D-0284). The outcome is the one
@@ -11966,23 +11962,21 @@ the run: a reference whose origin the compiler cannot follow, an overlap that de
 returned holding what is not a parameter's, stored where a parameter reaches), a thread whose
 handle leaves the frame that lent it something. <code>cobc -v</code>
 says which: "lowered pathless", or "kept paths" with the file and line of the first such conflict.
-A decided program is also lowered a second time knowing it (D-0285): a view, or any value that only
-holds references, is then plain data with no runtime record at all, and <code>-v</code> says "lowered pathless
-and decided". There a value passed to a function or returned from one goes as its bytes, with no
-runtime record of its own (D-0286), and a parameter or result the function only reads, borrows or
-hands on is bound with none either. Since D-0294 the same holds for nearly every local of a decided
-program: a value of a recursive type, a local that is assigned, matched, sliced or moved, a struct or
-variant built as the result, a reference parameter -- none of them has a runtime object, and where
-the generated C still asked for a record that nothing could read, the record is removed. The
-self-hosted compiler, a decided program, runs in half the instructions it took before.</p>
-<p>Since D-0315 a decided program keeps almost no cleanup bookkeeping either. A value whose end frees
+A decided program is lowered knowing it, and <code>-v</code> says "lowered pathless and decided": a view, or any
+value that only holds references, is then plain data with no runtime record at all (D-0285). A value
+passed to a function or returned from one goes as its bytes, with no runtime record of its own
+(D-0286), and a parameter or result the function only reads, borrows or hands on is bound with none
+either. The same holds for nearly every local of a decided program: a value of a recursive type, a
+local that is assigned, matched, sliced or moved, a struct or variant built as the result, a
+reference parameter -- none of them has a runtime object, and where the generated C still asked for a
+record that nothing could read, the record is removed.</p>
+<p>A decided program keeps almost no cleanup bookkeeping either (D-0315). A value whose end frees
 memory alone goes from the call that makes it to the binding, argument or field that takes it with no
 runtime object, and generated C frees it where its scope ends; the temporaries a statement borrows end
 where the statement ends; a <code>fn</code> parameter the function only calls, and a local whose type has a
 destructor of its own, are noted in a table the runtime reads only if a fault comes, so they end in the
 order the rules give; and a statement stores its location for a fault only before a call that may read
-it. The self-hosted compiler now runs in about a fifth of the instructions it took before D-0315, the
-runtime about a tenth of its time.</p>
+it.</p>
 <p>Threads are decided too when what they are lent is held by a handle a binding of the lending frame
 keeps until <code>join</code> (D-0289): no thread outlives the frame that holds its handle, so the compiler
 checks the lender's accesses against the lend as it would any borrow, and a lock takes no record
@@ -12054,9 +12048,9 @@ part as it reaches it, a view of the text like any other (D-0287). That covers <
 as a literal; another separator, a <code>StringView</code> or <code>&amp;s</code>, makes the <code>Vec</code>). The parts, their order and the
 program's outcome are the <code>Vec</code>'s; only the <code>Vec</code> is not made. Binding the result first
 (<code>Vec&lt;StringView&gt; words = StringView::split_whitespace(l);</code>), to take its length or index it, keeps
-the <code>Vec</code> and its cost. A word count over a 13.7 MB text (400,000 lines) took 9.8 s and 160 MB with
-the <code>Vec</code>s, when they kept the program tracked (D-0287), and takes 0.47 s and 42 MB with the loops
-over the calls.</p>
+the <code>Vec</code> and its cost: every part of the text is held in memory at once, where the loop over the call
+holds one. In the test, a word count over a large text used a small fraction of
+the memory with the loops over the calls (D-0287).</p>
 <figure class="code"><div class="code-head"><span class="code-title">Counting words without a Vec</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> main()
@@ -12096,7 +12090,9 @@ with a shared reference. Writes to the vector and pushes onto it are then checke
 them could. What loses confinement altogether is an <strong>exclusive</strong> reference to an
 element (<code>&amp;mut v[i]</code> kept in a binding), <code>&amp;mut v</code> handed to a function that may keep a path to it,
 a closure that names <code>v</code>, or moving <code>v</code> to another binding; then every access in the loop is
-tracked, about ten times the cost in a summing loop.</p>
+tracked: in a summing loop that costs several times as much as the plain loop, and far more still
+when the access is made through a closure that names <code>v</code>. In a decided program these forms cost the
+same as the plain one.</p>
 <p>A vector that is a field of a local struct (<code>h.v</code>) is confined the same way while the function
 uses it only by indexing (<code>h.v[i]</code>, <code>h.v[i] = x</code>, <code>h.v[i].f += x</code>) and <code>Vec::len(&amp;h.v)</code>, and never
 uses <code>h</code> whole (moving it, borrowing it, capturing it); the struct's other fields are used freely.
@@ -12112,9 +12108,8 @@ parameters are plain values, and it uses each such vector only in the ways liste
 <code>&amp;inv.counts</code> handed to another function, no element borrowed and kept). The function then
 checks once, as it starts, that no element of those vectors is borrowed elsewhere, and otherwise
 runs its checked code, which faults where §08 says it must. Its other fields (<code>inv.owner</code>,
-<code>inv.total</code>) are used freely. Over 1,000,000 elements through such a reference, a write
-<code>v[i] = v[i] + 1</code> went from 546 to 1.8 ns an element, <code>pop</code> from 280 to 8, <code>push</code> from 41 to 9:
-the speed of a local.</p>
+<code>inv.total</code>) are used freely. Through such a reference, a write
+<code>v[i] = v[i] + 1</code>, <code>pop</code> and <code>push</code> cost about what the same loops over a local <code>Vec</code> cost.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Functions over a struct that owns vectors</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">struct</span> Inventory
@@ -12155,33 +12150,28 @@ the speed of a local.</p>
     <span class="p">printf</span>(<span class="s">&quot;%s: %v items, total %v, first %v\n&quot;</span>, &amp;inv.owner, <span class="p">Vec</span>::len(&amp;inv.counts), inv.total, inv.counts[<span class="n">0</span>]);
 }</code></pre><div class="code-output"><span class="out-label">output</span><pre>shop: 9 items, total 73, first 10
 </pre></div></figure>
-<table>
-<thead><tr><th>The same sum of 20,000,000 elements, ten times</th><th>Time, relative</th></tr></thead>
-<tbody>
-<tr><td>A local <code>Vec</code>, indexed</td><td>1</td></tr>
-<tr><td>The same <code>Vec</code>, passed as <code>&amp;v</code> to a helper that indexes it</td><td>1</td></tr>
-<tr><td>A <code>Vec</code> field of a local struct, indexed in the loop (<code>h.v[i]</code>)</td><td>1</td></tr>
-<tr><td>A <code>Vec</code> field of a struct passed to that helper (<code>sum_helper(&amp;h.v)</code>), or moved out for the loop and back</td><td>1</td></tr>
-<tr><td>A local <code>Vec</code> while a shared reference to one element is held</td><td>1</td></tr>
-<tr><td>A local <code>Vec</code> that is moved to another binding after the loop</td><td>10</td></tr>
-</tbody>
-</table>
+<p>These forms cost the same, or one of them less: a local <code>Vec</code> indexed; the same <code>Vec</code> passed as <code>&amp;v</code> to
+a helper that indexes it; a <code>Vec</code> field of a local struct indexed in the loop (<code>h.v[i]</code>); the field
+passed to that helper (<code>sum_helper(&amp;h.v)</code>) or moved out for the loop and back; and a local <code>Vec</code> while a
+shared reference to one element is held. A local <code>Vec</code> that is moved to another binding after the loop
+costs more than twice as much as the plain loop.</p>
 <p><strong>Predicates.</strong> <code>Vec::retain</code>, <code>Vec::position</code> and <code>Vec::binary_search_by</code> run
-as plain loops when the function they are given is a closure literal written at the call, a named
-function, or a <code>fn</code> value holding a named function, provided it only reads the elements it is
-given (<code>Vec::sort_by</code> does so for a closure literal): 1,000,000 elements through <code>retain</code> took 3 to
-9 ns each. A closure stored in a
-variable first (<code>fn(…) : bool p = [lim](…) { … };</code>) is tested when the call starts: one that only
-reads what it is given is called with bare element addresses, about 150 ns an element (the cost of
-calling through the variable); one that may keep what it is given is lent each element through the
-runtime, about a microsecond. Writing the closure at the call is fastest.</p>
+as plain loops when the function they are given is a closure literal written at the call or a named
+function, provided it only reads the elements it is given (<code>Vec::sort_by</code> does so for a closure
+literal). A <code>fn</code> value holding a named function is called through the value for each element, which
+costs several times as much per element. A closure stored in a variable first
+(<code>fn(…) : bool p = [lim](…) { … };</code>) is tested when the call starts: one that only reads what it is
+given is called with bare element addresses, which in a program that keeps paths costs ten times the literal's
+per-element cost or more, and in a decided program several times; one that may keep what
+it is given is lent each element through the runtime, and costs more. Writing the closure at the call is
+fastest.</p>
 <h3 id="perf-elements">Updating elements</h3>
 <p>Every way of updating the elements of a <code>Vec</code> of structs compiles to the element's address
 and a few plain instructions, as long as the vector is confined: <code>v[i].x += v[i].vx</code>,
 <code>foreach (p in &amp;mut v) { p.x += p.vx; }</code>, a call that receives one element, <code>step(&amp;mut v[i])</code>, and
 an element named for a block, <code>ref&lt;P, exclusive&gt; p = &amp;mut v[i];</code> (provided the rest of that block
-uses <code>p</code> and not <code>v</code>). Over 100,000 elements updated 100 times, all four took the same time. Choose
-whichever reads best:</p>
+uses <code>p</code> and not <code>v</code>). In the test all four cost about the same, in a program that keeps paths as in
+a decided one. Choose whichever reads best:</p>
 <figure class="code"><div class="code-head"><span class="code-title">Updating a Vec of structs</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">struct</span> Particle
@@ -12227,15 +12217,12 @@ only directly:</p>
 <li>never handed to another function, kept in a variable or a struct, or borrowed from (an only reference may still be handed whole to a function that returns plain data or nothing);</li>
 <li>beside parameters that are plain values, in the third case.</li>
 </ul>
-<table>
-<thead><tr><th>10,000,000 bytes summed into a struct of two counters</th><th>Time, relative</th></tr></thead>
-<tbody>
-<tr><td><code>fn feed(ref&lt;Acc, exclusive&gt; a, slice&lt;u8, shared&gt; data)</code></td><td>1</td></tr>
-<tr><td><code>fn feed(Acc a, slice&lt;u8, shared&gt; data) : Acc</code>, the counters passed in and returned</td><td>0.7</td></tr>
-<tr><td>The first, each byte read through a helper, <code>a.sum += byte_at(data, i)</code></td><td>80</td></tr>
-<tr><td>The first, with <code>Acc</code> also holding a <code>Vec</code></td><td>90</td></tr>
-</tbody>
-</table>
+<p>Written like this, a function that updates one struct of plain counters from a slice
+(<code>fn feed(ref&lt;Acc, exclusive&gt; a, slice&lt;u8, shared&gt; data)</code>) costs about the same as one that takes the
+counters by value and returns them (<code>fn feed(Acc a, slice&lt;u8, shared&gt; data) : Acc</code>). Reading each byte
+through a helper (<code>a.sum += byte_at(data, i)</code>) makes the loop in a program that keeps paths ten times
+slower or more, and so does a struct that also holds a <code>Vec</code>. In a decided program all four cost about
+the same.</p>
 <p>So keep the loop over the input in the function itself, and keep the state it updates in a
 struct of plain fields. Where that state belongs to something larger (a struct that also holds a
 <code>String</code> or a <code>Vec</code>), pass the plain part alone, as <code>count(&amp;mut r.counts, …)</code> does here:</p>
@@ -12294,23 +12281,15 @@ indexes slices it never rebinds, is emitted twice: under a test of the slices' l
 in which the C compiler proves the checks and removes them; otherwise the same loop. Both copies keep
 every check, so nothing the program does can change. Given a short slice it runs the loop as written
 and faults at the first index out of range, as it always did.</p>
-<table>
-<thead><tr><th>A 256 × 256 five-point blur over two slices, 1,000 passes</th><th>GCC</th><th>Clang</th></tr></thead>
-<tbody>
-<tr><td>Slice parameters, before D-0320</td><td>31 instructions a cell</td><td>38</td></tr>
-<tr><td>Slice parameters, now</td><td>17</td><td>16</td></tr>
-<tr><td>Now, with <code>assert(slice_len(src) &gt;= CELLS &amp;&amp; slice_len(dst) &gt;= CELLS)</code> before the loop</td><td>17</td><td>16</td></tr>
-<tr><td>Now, with the same assert written with <code>==</code></td><td>17</td><td>28</td></tr>
-<tr><td><code>ref&lt;array&lt;u32, CELLS&gt;, …&gt;</code> parameters</td><td>17</td><td>16</td></tr>
-<tr><td>Slice parameters, the additions <code>wrapping_add</code></td><td>12</td><td>4.9</td></tr>
-<tr><td>The same loop written in C, which checks nothing and whose additions wrap</td><td>12</td><td>4.9</td></tr>
-</tbody>
-</table>
+<p>In a test blur of a large grid over two slice parameters, the guard took the instructions
+per cell to about half of what the same loop ran with bounds known only when the program ran. An <code>assert</code>
+of the lengths before the loop, or <code>ref&lt;array&lt;u32, CELLS&gt;, …&gt;</code> parameters, give the C compiler no more
+than the guard does.</p>
 <ul>
 <li>What the guard needs: the loops' bounds made from literals, <code>const</code>s, locals bound to such values that nothing assigns, and the variables of the loops around them, through tests such as <code>x &lt; B</code>, <code>x &lt;= B</code> and <code>x + 1 &lt; B</code>; indices made from those with <code>+</code>, <code>*</code>, and <code>-</code>, <code>/</code> and <code>%</code> of constants; slices the loop does not write, borrow or declare again. <code>simd_load</code> and <code>simd_store</code> count their lanes.</li>
 <li><code>cobc --report-guards prog.cb</code> lists each loop that indexes a slice: its guard, as <code>slice_len(s) &gt;= N</code> tests, or the index that has none and the name in it that is not kept below a value known before the run (<code>first_row</code>, where a loader stores rows <code>first_row + row</code> of a grid), and whether the guard is used (CHG-0449). A guard that asks for more than a slice has is never taken: <code>at &lt; WORDS</code> where the loop reads <code>now[at + 1]</code> asks for <code>WORDS + 1</code>. <code>cobc --keep-c</code> shows the test itself before each loop.</li>
 <li>A loop whose bounds are known only when the program runs is not guarded. Where its bound is the slice's own length, say so: in <code>foreach (i in 0..slice_len(s))</code> the C compiler proves <code>s[i]</code> from the loop alone.</li>
-<li>An <code>assert</code> of the length is no longer needed for speed; it stays the way to stop early with a message of your own (<code>assert(slice_len(s) &gt;= n, &quot;need %v cells&quot;, n)</code>). If you write one, write <code>&gt;=</code>: Clang draws nothing from <code>==</code> (28 instructions a cell against 16).</li>
+<li>An <code>assert</code> of the length is no longer needed for speed; it stays the way to stop early with a message of your own (<code>assert(slice_len(s) &gt;= n, &quot;need %v cells&quot;, n)</code>). If you write one, write <code>&gt;=</code>: Clang draws nothing from <code>==</code>, and the loop then runs close to twice the instructions.</li>
 <li>The rest of the difference from the C is the overflow checks on the additions, which C does not make. They are what <code>+</code> means, so keep them unless wrapping is what you mean (§06). With <code>wrapping_add</code> in their place, the build ran the same instructions as the C under both compilers.</li>
 <li>Whether every check goes also depends on how the indices are written. An index the loop only adds to, and loop bounds as tight as the accesses (<code>p &lt; LANES - 1</code> where the body reads <code>p + 1</code>), are the forms the C compiler proves best. <code>perf stat</code> on the build, or <code>cobc --keep-c</code> and the disassembly, shows whether it did.</li>
 </ul>
@@ -12354,64 +12333,57 @@ code too. A view made from a <code>String</code> (<code>&amp;s</code> where a <c
 reads it costs nothing to make: the function is given the text's address and length, and the view's checks
 are decided before the run. For a function of your own that a hot loop calls millions of times:</p>
 <table>
-<thead><tr><th>1,000,000 calls of a function that reads a 60-byte text</th><th>Instructions per call, gcc</th><th>clang</th></tr></thead>
+<thead><tr><th>Write</th><th>Rather than</th></tr></thead>
 <tbody>
-<tr><td><code>fn f(StringView s)</code>, one view made before the loop and passed each time</td><td>4</td><td>0.3</td></tr>
-<tr><td><code>fn f(StringView s)</code>, called <code>f(&amp;text)</code>, a view made at each call</td><td>4</td><td>0.3</td></tr>
-<tr><td><code>fn f(ref&lt;String, shared&gt; s)</code>, called <code>f(&amp;text)</code></td><td>4</td><td>0.3</td></tr>
-<tr><td><code>fn f(String s)</code>, called <code>f(String::clone(&amp;text))</code></td><td>148</td><td>147</td></tr>
+<tr><td><code>fn f(StringView s)</code>, with one view made before the loop and passed each time, or <code>f(&amp;text)</code> with a view made at each call</td><td><code>fn f(String s)</code> called as <code>f(String::clone(&amp;text))</code>: an allocation and a copy at every call, many times the cost of the call</td></tr>
 </tbody>
 </table>
 <ul>
 <li>A function that only reads its <code>StringView</code> (indexes it, takes its length, hands it to <code>std</code>'s readers) costs nothing to call, whether the view is made at the call or once before the loop: it is passed as its address and length. Copying the text to pass a <code>String</code> costs an allocation and a copy each time.</li>
-<li>To process input line by line, use a <code>read_line</code> loop: <code>read_all</code> followed by <code>StringView::split</code> took about six times as long over the same 200,000 lines, the price of keeping every line's view at once.</li>
-<li>Calls to <code>std</code> that take a view cost per call, not per byte (a 620-byte text cost the same as a 60-byte one).</li>
+<li>To process input line by line, use a <code>read_line</code> loop: <code>read_all</code> followed by <code>StringView::split</code> was somewhat slower over the same input, and held the whole input and every line's view in memory at once, about ten times the memory.</li>
+<li>Calls to <code>std</code> that take a view cost per call, not per byte (in the test a call on a text ten times as long cost the same).</li>
 </ul>
 <h3 id="perf-output">Building and writing text</h3>
 <table>
-<thead><tr><th>Building one String from 2,000,000 numbers</th><th>Time, relative</th></tr></thead>
+<thead><tr><th>Write</th><th>Rather than</th></tr></thead>
 <tbody>
-<tr><td><code>String::append(&amp;mut out, i)</code> then <code>String::append(&amp;mut out, &quot;,&quot;)</code></td><td>1</td></tr>
-<tr><td><code>sprintf(&quot;%v,&quot;, i)</code>, then append that</td><td>9</td></tr>
-<tr><td>A <code>Vec&lt;String&gt;</code> of pieces (each made by <code>sprintf</code>), then <code>String::join</code></td><td>19</td></tr>
+<tr><td><code>String::append(&amp;mut out, i)</code> then <code>String::append(&amp;mut out, &quot;,&quot;)</code></td><td><code>sprintf(&quot;%v,&quot;, i)</code> and append that: slightly slower, a <code>String</code> made and freed for each piece</td></tr>
+<tr><td>the same appends, one <code>String</code></td><td>a <code>Vec&lt;String&gt;</code> of pieces (each made by <code>sprintf</code>), then <code>String::join</code>: roughly three times as slow</td></tr>
 </tbody>
 </table>
 <p><code>String::append</code> formats a number or a <code>bool</code> straight into the <code>String</code>, with no
-intermediate text, so build output with it; <code>sprintf</code> makes a new <code>String</code> each time, about
-two-thirds of a microsecond a call. Standard output is buffered (§21), so <code>printf</code> per line is a
-fast way to write many lines: 2,000,000 lines to a file took 0.35 s with one <code>printf</code> per line and
-0.24 s building one <code>String</code> with <code>String::append</code> and printing it once. Printing as you go is
-fast enough for most programs and keeps no text in memory; building one <code>String</code> saves a little
-more where all the text fits.</p>
+intermediate text, so build output with it. Standard output is buffered (§21), so <code>printf</code> per line is a
+fast way to write many lines: in the test, many lines through one <code>printf</code> each were not slower than
+the same lines built into one <code>String</code> and printed once. Printing as you go keeps no text in memory;
+build one <code>String</code> when you need the text itself.</p>
 <h3 id="perf-collections">Choose the collection by what you do most</h3>
 <table>
-<thead><tr><th>Operation</th><th>Fast</th><th>Slow</th><th>Measured</th></tr></thead>
+<thead><tr><th>Operation</th><th>Fast</th><th>Slow</th></tr></thead>
 <tbody>
-<tr><td>Take elements from the front, in order</td><td><code>Queue::pop_front</code>, or <code>Vec::reverse</code> once then <code>Vec::pop</code></td><td><code>Vec::remove(&amp;mut v, 0)</code>, which moves every remaining element: the cost grows with the square of the length</td><td>10,000 elements: 2.4 times; 100,000: 51 times</td></tr>
-<tr><td>Test membership in a large set</td><td><code>Vec::sort</code> once then <code>Vec::binary_search</code>, or <code>HashSet::contains</code></td><td><code>Vec::contains</code>, which compares element by element</td><td>20,000 keys, 5,000 queries: <code>binary_search</code> 5 to 6 times as fast, <code>HashSet</code> 1.2 times, growing with the size</td></tr>
-<tr><td>Fill a <code>Vec</code> whose size you know</td><td><code>Vec::filled(n, x)</code>, then write the elements</td><td>pushing one by one (with or without <code>Vec::reserve</code> first, which no longer saves anything measurable)</td><td>50,000,000 elements: 5 to 6 times</td></tr>
-<tr><td>A fixed table a hot function consults</td><td>an <code>array</code> literal (<code>[0, 1, 2, …]</code>), which allocates nothing</td><td>a function that builds and returns a <code>Vec</code> (or a <code>Vec</code> of <code>Vec</code>s) each time it is called</td><td>a tic-tac-toe search calling it at every position: 13 times</td></tr>
+<tr><td>Take elements from the front, in order</td><td><code>Queue::pop_front</code>, or <code>Vec::reverse</code> once then <code>Vec::pop</code></td><td><code>Vec::remove(&amp;mut v, 0)</code>, which moves every remaining element: the cost grows with the square of the length, and is many times the fast forms' even for a few thousand elements</td></tr>
+<tr><td>Test membership in a large set</td><td><code>Vec::sort</code> once then <code>Vec::binary_search</code>, or <code>HashSet::contains</code></td><td><code>Vec::contains</code>, which compares element by element: ten times slower or more with some thousands of keys, and worse as the set grows</td></tr>
+<tr><td>Fill a <code>Vec</code> whose size you know</td><td><code>Vec::filled(n, x)</code>, then write the elements</td><td>pushing one by one (with or without <code>Vec::reserve</code> first, which saves nothing measurable): the same with GCC, a little slower with Clang</td></tr>
+<tr><td>A fixed table a hot function consults</td><td>an <code>array</code> literal (<code>[0, 1, 2, …]</code>), which allocates nothing</td><td>a function that builds and returns a <code>Vec</code> (or a <code>Vec</code> of <code>Vec</code>s) each time it is called: many times slower</td></tr>
 </tbody>
 </table>
 <p>Counting with a <code>HashMap&lt;String, …&gt;</code>: <code>*HashMap::entry(&amp;mut counts, w, 0) += 1</code> looks the
-word up by its view and makes a <code>String</code> only for a word it has not seen, so counting a text costs
-one allocation per distinct word.</p>
+word up by its view and makes a <code>String</code> only for a word it has not seen, so counting a text makes
+one <code>String</code> per distinct word.</p>
 <h3 id="perf-threads">Threads</h3>
 <p>Each running thread keeps its own share of the compiled program's runtime checks, so threads
-doing their own work run in parallel (§19). Measured with four threads each counting the words of
-the same text: 0.30 s, against 0.16 s for one thread doing a quarter of the work, and 0.24 s for
-four separate programs. To keep a thread's work its own:</p>
+doing their own work run in parallel (§19). To keep a thread's work its own:</p>
 <ul>
-<li>Move what a thread works on into it (<code>spawn(count, chunk)</code> with <code>chunk</code> a <code>Vec</code> you no longer need): it then belongs to the thread. A thread that reads the spawner's data through a reference shares it. Read it through a shared reference *parameter* the function never rebinds or borrows (<code>fn band(ref&lt;Vec&lt;Row&gt;, shared&gt; rows, …)</code>), and hand its fields and elements on only to functions that keep nothing of them: <code>cobc</code> then reads through it with bounds checks alone, since nothing can change what it reaches while the call runs, and several threads read one structure at once (four threads aggregating 20,000 rows: 30 ms, against 48 ms for one). A reference kept past the call, or stored in a struct, is tracked as usual, and threads that form such references into one structure take turns on its records.</li>
+<li>Move what a thread works on into it (<code>spawn(count, chunk)</code> with <code>chunk</code> a <code>Vec</code> you no longer need): it then belongs to the thread. A thread that reads the spawner's data through a reference shares it. Read it through a shared reference *parameter* the function never rebinds or borrows (<code>fn band(ref&lt;Vec&lt;Row&gt;, shared&gt; rows, …)</code>), and hand its fields and elements on only to functions that keep nothing of them: <code>cobc</code> then reads through it with bounds checks alone, since nothing can change what it reaches while the call runs, and several threads read one structure at once. A reference kept past the call, or stored in a struct, is tracked as usual, and threads that form such references into one structure take turns on its records.</li>
 <li>Hand results back as the thread's result, through <code>join</code>, or through a <code>Channel</code>, rather than writing into a structure every thread locks.</li>
-<li>Keep large shared data out of atomics: an <code>Atomic</code> per cell of a 200 × 200 board made four threads barely faster than one, while private rows per thread with the edge rows exchanged under a mutex ran 13 times faster and scaled. Atomics are for counters and flags.</li>
-<li>Keep a lock's block to reads and writes through its guard (<code>{ auto g = lock(&amp;m); *g += 1; }</code>): such a block is a lock and an unlock and no guard object. The lock is in the mutex itself: an uncontended lock and unlock are one atomic compare-and-swap each, about 30 ns with the thread's note of what it holds (C's <code>pthread_mutex_lock</code> and unlock, 11 ns on the same machine). Four threads counting keys in one <code>HashMap</code> behind a mutex, a million updates in all, took about 0.1 s; giving the guard to a function, or returning from inside the block, makes the guard an object, about 45 ns a lock.</li>
-<li>A thread per connection is a sound design for a server. Each thread is an operating-system thread with a reserved, mostly uncommitted stack, and a finished thread is reused by the next <code>spawn</code>. A test server held 10,000 connections at once, each its own supervised thread answering two queries, in 250 MB, about 25 kB per idle connection, with no failures, and a round trip cost the same 0.13–0.16 ms with 1,000 connections open as with 10,000. An idle connection costs nothing while it waits: on Linux its thread sleeps in the kernel until data arrives or it is cancelled.</li>
+<li>A pool of workers that take their jobs from a <code>Channel</code> can take closures (<code>Channel&lt;fn() : u64&gt;</code>, each worker running <code>while (Some(job) = Channel::recv(jobs)) { … job() … }</code>): in a decided program a closure through a channel costs about twice what a number sent the same way does, the difference being the closure's own allocation and its end.</li>
+<li>Keep large shared data out of atomics: an <code>Atomic</code> per cell of a large board made four threads barely faster than one, while private rows per thread with the edge rows exchanged under a mutex ran many times faster and scaled. Atomics are for counters and flags.</li>
+<li>Keep a lock's block to reads and writes through its guard (<code>{ auto g = lock(&amp;m); *g += 1; }</code>): such a block is a lock and an unlock and no guard object. The lock is in the mutex itself: an uncontended lock and unlock are one atomic compare-and-swap each, with the thread's note of what it holds, a little dearer than C's <code>pthread_mutex_lock</code> and unlock. Giving the guard to a function, or returning from inside the block, makes the guard an object, which costs more for each lock.</li>
+<li>A thread per connection is a sound design for a server. Each thread is an operating-system thread with a reserved, mostly uncommitted stack, and a finished thread is reused by the next <code>spawn</code>. A test server held ten thousand connections at once, each its own supervised thread, with no failures and no slower round trips than with a thousand. An idle connection costs nothing while it waits: on Linux its thread sleeps in the kernel until data arrives or it is cancelled.</li>
 </ul>
 <h3 id="perf-arith">Arithmetic and plain values</h3>
 <ul>
-<li>Every <code>+</code>, <code>-</code> and <code>*</code> on integers is checked for overflow (§06). Where wrapping around is what you mean (hashes, checksums, random number generators), say so with <code>wrapping_add</code>, <code>wrapping_mul</code> and their relatives: a tight sum took a third less time, and Clang executed 40% of the instructions. Never use them to avoid a check on arithmetic that should not overflow: the check is what turns a wrong result into a diagnostic.</li>
-<li>Pass a struct by whichever reads best. A 64-byte struct of eight <code>i64</code> passed to a function that reads it took the same time copied as through a <code>ref&lt;…, shared&gt;</code>.</li>
+<li>Every <code>+</code>, <code>-</code> and <code>*</code> on integers is checked for overflow (§06). Where wrapping around is what you mean (hashes, checksums, random number generators), say so with <code>wrapping_add</code>, <code>wrapping_mul</code> and their relatives: a tight sum ran faster, and Clang executed less than half the instructions. Never use them to avoid a check on arithmetic that should not overflow: the check is what turns a wrong result into a diagnostic.</li>
+<li>Pass a struct by whichever reads best. A 64-byte struct of eight <code>i64</code> passed to a function that reads it cost the same copied as through a <code>ref&lt;…, shared&gt;</code>.</li>
 </ul>
 <h3 id="perf-c">When nothing else is enough</h3>
 <p>A kernel that must run at the speed of hand-written C can be hand-written C:
@@ -12427,7 +12399,7 @@ and its declaration is an unchecked claim. Measure first.</p>
 <li>Give a hot loop over a slice bounds known before the run (literals, <code>const</code>s) or the slice's own length, so that its index checks can be proved.</li>
 <li>Make a <code>StringView</code> once, outside a hot loop; passing it on is free.</li>
 <li>Build text with <code>String::append</code>; <code>printf</code> per line is fine.</li>
-<li>Write a child process's input in large pieces (<code>ChildInput::write</code>, <code>Child::write_input</code>): each write goes straight to the pipe and wakes the child, so a write per line of 100,000 short lines cost 11 s of system time, and 64 KB at a time 0.06 s. Nothing is buffered, so a program that writes a line and then waits for the child's answer works as written.</li>
+<li>Write a child process's input in large pieces (<code>ChildInput::write</code>, <code>Child::write_input</code>): each write goes straight to the pipe and wakes the child, so a write per line costs a system call and a wake-up each, and large pieces cost far less. Nothing is buffered, so a program that writes a line and then waits for the child's answer works as written.</li>
 <li>Never <code>Vec::remove(&amp;mut v, 0)</code> in a loop over a long <code>Vec</code>; for membership in a large set, sort once and <code>Vec::binary_search</code>, or use a <code>HashSet</code>.</li>
 <li>Make a <code>Vec</code> of a known size with <code>Vec::filled</code>, then write its elements.</li>
 <li>Say <code>wrapping_</code> only where wrapping is the meaning.</li>
@@ -12445,7 +12417,7 @@ block of <code>std</code> (<code>cobc --unittest-std --run prog.cb</code> runs t
 The items the compiler builds in, which have no CobaltC body (<code>printf</code>, <code>sqrt</code>, <code>exit</code>, …), are documented by hand in
 <code>impl/std/builtins.md</code> and shown here as <em>built in</em>. §21 says which module to look in;
 <code>spec/21</code> is the normative text.</p>
-<p>800 of the 834 items are documented so far.</p>
+<p>799 of the 833 items are documented so far.</p>
 <p class="std-nav"><a href="#stdref-std-core"><code>std::core</code></a>, <a href="#stdref-std-collections"><code>std::collections</code></a>, <a href="#stdref-std-text"><code>std::text</code></a>, <a href="#stdref-std-io"><code>std::io</code></a>, <a href="#stdref-std-fs"><code>std::fs</code></a>, <a href="#stdref-std-env"><code>std::env</code></a>, <a href="#stdref-std-memory"><code>std::memory</code></a>, <a href="#stdref-std-sync"><code>std::sync</code></a>, <a href="#stdref-std-random"><code>std::random</code></a>, <a href="#stdref-std-math"><code>std::math</code></a>, <a href="#stdref-std-stats"><code>std::stats</code></a>, <a href="#stdref-std-time"><code>std::time</code></a>, <a href="#stdref-std-process"><code>std::process</code></a>, <a href="#stdref-std-net"><code>std::net</code></a>, <a href="#stdref-std-crypto-digest"><code>std::crypto::digest</code></a>, <a href="#stdref-std-crypto-kdf"><code>std::crypto::kdf</code></a>, <a href="#stdref-std-crypto-aead"><code>std::crypto::aead</code></a>, <a href="#stdref-std-crypto-pk"><code>std::crypto::pk</code></a>, <a href="#stdref-std-x509"><code>std::x509</code></a>, <a href="#stdref-std-tls"><code>std::tls</code></a>, <a href="#stdref-std-http"><code>std::http</code></a>, <a href="#stdref-std-http-client"><code>std::http::client</code></a>, <a href="#stdref-std-http-server"><code>std::http::server</code></a>, <a href="#stdref-std-database"><code>std::database</code></a>, <a href="#stdref-std-database-postgres"><code>std::database::postgres</code></a>, <a href="#stdref-std-encoding-json"><code>std::encoding::json</code></a>, <a href="#stdref-std-encoding-hex"><code>std::encoding::hex</code></a>, <a href="#stdref-std-encoding-base64"><code>std::encoding::base64</code></a>, <a href="#stdref-std-encoding-toml"><code>std::encoding::toml</code></a>, <a href="#stdref-std-compress"><code>std::compress</code></a>, <a href="#stdref-std-ffi"><code>std::ffi</code></a></p>
 <h3 id="stdref-std-core"><code>std::core</code> <span class="std-file">impl/std/core.cb</span></h3>
 <div class="stdref-entry">
@@ -13431,7 +13403,7 @@ i = <span class="n">0</span>;
 <h4 id="stdref-std-text-ParseError-describe" class="stdref-item"><code>ParseError::describe</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">ParseError</span>::describe(<span class="t">ref</span>&lt;<span class="p">ParseError</span>, <span class="t">shared</span>&gt; e, <span class="p">StringView</span> text) : <span class="p">String</span></code></pre></figure>
 <p>The error with its place in <code>text</code>, the text that was parsed, for a message to a person.</p>
-<p>For <code>Invalid(k)</code>: <code>line L, column C: unexpected &#x27;x&#x27;</code>, the character at byte <code>k</code> (a space, a control character or one that shows as nothing or as a space by its code: <code>U+0009</code>, <code>U+00A0 (no-break space)</code>, <code>U+FEFF (byte order mark)</code>), or <code>line L, column C: the text ends too early</code> when <code>k</code> is its length. Lines and columns count from 1, columns in characters. <code>Empty</code> and <code>OutOfRange</code> give <code>ParseError::text</code>. For a <code>Toml::parse</code> error, <code>Toml::describe_error</code> adds TOML&#x27;s reason (a key defined twice), and for a <code>Json::parse</code> error <code>Json::describe_error</code> places an <code>OutOfRange</code> too.</p>
+<p>For <code>Invalid(k)</code>: <code>line L, column C: unexpected &#x27;x&#x27;</code>, the character at byte <code>k</code> (a space, a control character or one that shows as nothing or as a space by its code: <code>U+0009</code>, <code>U+00A0 (no-break space)</code>, <code>U+FEFF (byte order mark)</code>), or <code>line L, column C: the text ends too early</code> when <code>k</code> is its length. For <code>OutOfRangeAt(k)</code> (a JSON or TOML document&#x27;s number or nesting): <code>line L, column C: 1e400 is out of range</code>, the number written at byte <code>k</code> (40 bytes at most), or <code>line L, column C: nested too deeply</code>. Lines and columns count from 1, columns in characters. <code>Empty</code> and <code>OutOfRange</code> give <code>ParseError::text</code>. For a <code>Toml::parse</code> error, <code>Toml::describe_error</code> adds TOML&#x27;s reason (a key defined twice).</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-text-String" class="stdref-item"><code>String</code> <span class="std-file">struct</span></h4>
@@ -18128,16 +18100,10 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <ul>
 <li><code>Err(Empty)</code> when the text holds no value at all.</li>
 <li><code>Err(Invalid(i))</code> at the first byte that does not fit, or the length when the text stops short.</li>
-<li><code>Err(OutOfRange)</code> for a number beyond <code>f64</code>, or arrays and objects nested deeper than 512.</li>
+<li><code>Err(OutOfRangeAt(i))</code> for a number beyond <code>f64</code> written at byte <code>i</code>, or arrays and objects nested deeper than 512 (<code>i</code> the bracket that is one too deep).</li>
 </ul>
-<p><code>Json::describe_error</code> gives any of them as a message with its line and column.</p>
+<p><code>ParseError::describe(&amp;e, text)</code> gives any of them as a message with its line and column.</p>
 <p>In a string, a surrogate pair written as two <code>\u</code> escapes is joined, and a lone surrogate becomes U+FFFD.</p>
-</div>
-<div class="stdref-entry">
-<h4 id="stdref-std-encoding-json-Json-describe_error" class="stdref-item"><code>Json::describe_error</code> <span class="std-file">fn</span></h4>
-<figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Json</span>::describe_error(<span class="t">ref</span>&lt;<span class="p">ParseError</span>, <span class="t">shared</span>&gt; e, <span class="p">StringView</span> text) : <span class="p">String</span></code></pre></figure>
-<p>The error <code>Json::parse(text)</code> gave, as a message for a person, with its place in <code>text</code>.</p>
-<p><code>ParseError::describe</code>&#x27;s message (<code>line 2, column 1: unexpected &#x27;}&#x27;</code>), and for <code>OutOfRange</code> the number or the nesting at fault: <code>line 2, column 7: 1e400 is out of range for a JSON number (an f64, at most about 1.8e308)</code>, <code>line 1, column 513: arrays and objects nested deeper than 512</code>. <code>e</code> is the error <code>Json::parse</code> gave for <code>text</code>.</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-encoding-json-Json-text" class="stdref-item"><code>Json::text</code> <span class="std-file">fn</span></h4>
@@ -18352,7 +18318,7 @@ decompositions are Corrigendum #4's</span><span class="badge ok">runs</span></di
 <p>The whole of TOML 1.0: tables and arrays of tables under headers, dotted keys, inline tables, the four string forms with every escape, integers in decimal, hexadecimal, octal and binary with underscores, floats with <code>inf</code> and <code>nan</code>, and the four date-time forms. An empty document is an empty table.</p>
 <ul>
 <li><code>Err(Invalid(i))</code> at the first byte that does not fit; at a key or a table header&#x27;s name that is defined twice or would add to a table the format has closed (one defined by an earlier header, or an inline table); or at a date or time with a field beyond its range (a month 13, a 30 February, an hour 24). <code>Toml::describe_error</code> says which, for a message: <code>line 3, column 1: name is defined twice</code>.</li>
-<li><code>Err(OutOfRange)</code> for an integer beyond <code>i64</code>, a float beyond <code>f64</code>, or tables and arrays nested deeper than 512: each array and inline table is one level, and so is each part of a header or a dotted key (<code>[a.b]</code> and <code>a.b = 1</code> are two).</li>
+<li><code>Err(OutOfRangeAt(i))</code> for an integer beyond <code>i64</code> or a float beyond <code>f64</code> written at byte <code>i</code>, and <code>Err(OutOfRangeAt(i))</code> or <code>Err(OutOfRange)</code> for tables and arrays nested deeper than 512: each array and inline table is one level, and so is each part of a header or a dotted key (<code>[a.b]</code> and <code>a.b = 1</code> are two).</li>
 </ul>
 <p><code>Err(Empty)</code> never occurs: a document with no key is an empty table.</p>
 </div>
@@ -19012,8 +18978,8 @@ written, <code>cb_frame_hold</code>, <code>cb_read</code> and (in other programs
 nothing when <code>CB_PATHLESS</code> is defined, so the C compiler sees a function that reads a field, adds
 with an overflow test and writes the field. What is left of the runtime in this program is the
 start-up text, <code>cb_at</code>'s store before a call that may fault, the overflow test's <code>cb_fault</code>, and
-<code>cb_write_out</code> under <code>printf</code>. The executable is 54 KB; in the bootstrap form it is 225 KB, because
-it links the object and path machinery it calls.</p>
+<code>cb_write_out</code> under <code>printf</code>. The executable is much smaller than in the bootstrap form, because
+that form links the object and path machinery it calls.</p>
 <p>A program the static pass does not decide keeps its paths, but only where they are needed.
 This one stores a reference to a local through a parameter, so the local's end leaves a dead
 reference behind, which only the run can find:</p>
@@ -19099,8 +19065,9 @@ project's tests run the suites in several of them and compare.</p>
 </tbody>
 </table>
 <p><code>CB_QUIET_CELLS</code> is defined as well, in any form, when no call in the program can put an
-object over raw storage or start a second thread: the tests for an object over a <code>Vec</code>'s elements
-are then constants.</p>
+object over raw storage or let a C thread in (a library's entry): the tests for an object over a
+<code>Vec</code>'s elements are then constants. A spawned thread puts no object there, so a program that
+spawns keeps the form (Update 218, report 376).</p>
 <p>The header is how the forms differ without the generated C differing much. Under
 <code>CB_PATHLESS</code> the entries <code>cb_borrow</code>, <code>cb_read</code>, <code>cb_valid</code>, <code>cb_store_ref</code>, <code>cb_load_ref</code>,
 <code>cb_frame_hold</code> and their relatives are redefined as macros that evaluate their token argument and
