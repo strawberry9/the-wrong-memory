@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.112901</div>
+<div class="sub">Specification edition 2026.113001</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.112901</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.113001</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -3181,9 +3181,11 @@ program runs and adds no instructions or checks to the compiled program; the com
 only to learn that a left-out view argument is probed, which lets it pass that view without a
 tracked copy of its own. The cost is in what callers may do. Every argument the clause names stays borrowed while the result is used, so a name
 the body never needs (accepted, and sound) only takes freedom away from callers; and a parameter
-the clause leaves out may only be probed in the body, directly. The check follows no flow, so a
-body that copies such a parameter into a local and then only measures the local is still rejected:
-probe the parameter itself.</p>
+the clause leaves out may only be probed in the body. A local declared from it
+(<code>StringView k = key;</code>) is followed as the parameter itself through its block: probing <code>k</code> is
+accepted, and returning or storing <code>k</code> is rejected as it would be for <code>key</code>. A local assigned it
+later (<code>k = key;</code>) is not followed, and that assignment is rejected (<code>diag.result-source-kept</code>):
+declare a new local for the value instead.</p>
 <p><strong>What it cannot say.</strong> One clause covers the whole result. A result whose
 parts come from different arguments (a pair holding a reference from each) has no clause that says
 so: return indices into the arguments, or owned values, instead. Nor is there a way to say that one
@@ -3745,23 +3747,26 @@ the bound:</p>
     <span class="p">Vec</span>&lt;Ticket&gt; tickets = <span class="p">Vec</span>::filled(<span class="n">2</span>, clone(&amp;t));    <span class="c">// Ticket::clone, three times</span>
     <span class="p">assert</span>(<span class="p">Vec</span>::len(&amp;people) == <span class="n">2</span> &amp;&amp; <span class="p">Vec</span>::len(&amp;copy) == <span class="n">2</span> &amp;&amp; tickets[<span class="n">1</span>].id == <span class="n">2001</span>);
 }</code></pre></figure>
-<p>A derived <code>clone</code> copies a list or a tree at any depth. A type that links to one more
-of itself through <code>Box&lt;T&gt;</code> or <code>Option&lt;Box&lt;T&gt;&gt;</code> (a list's <code>Option&lt;Box&lt;Node&gt;&gt;</code>, a <code>Branch(Box&lt;Tree&gt;)</code>)
-is a chain, and its derived <code>clone</code> goes on past a thousand links with a loop, as destroying the
-chain does, so ten million links copy as well as ten. A tree, a struct with two such links
-(<code>left</code> and <code>right</code>) or an enum variant with fields that holds them (<code>Add { Box&lt;Expr&gt; a; Box&lt;Expr&gt; b; }</code>),
-goes on past a thousand levels with a loop over a stack of its own. The fields are still copied in
-the order the rule gives. A type that links to itself only through another type
-(<code>Node(Box&lt;Pair&gt;)</code>, <code>Pair</code> holding the links) still takes a call for each level: its <code>clone</code> and
-<code>Pair</code>'s are two functions, each made from its own type's declaration.</p>
-<p>Destroying a list or a tree takes no call for each level either, in every form, where nothing
-observable follows a link's destruction: the link is the last field destroyed (fields go last
-declared first), or the fields destroyed after it only free memory, as a <code>String</code> does. A list whose
-nodes hold a <code>String</code> beside the link, a tree whose nodes hold one beside two links, and an enum
-list are destroyed at two million levels as at ten. A field declared before the link that runs
-another destructor (a type with a <code>drop</code> of its own, a <code>Vec&lt;String&gt;</code>) is destroyed after the whole rest of
-the list, so that list's destruction takes a call for each node; declare such a field after the link
-when the list may be deep.</p>
+<p>A derived <code>clone</code> copies a value of linked types at any depth: a list's
+<code>Option&lt;Box&lt;Node&gt;&gt;</code>, a tree with <code>left</code> and <code>right</code>, an <code>Add { Box&lt;Expr&gt; a; Box&lt;Expr&gt; b; }</code>, and types
+that hold one another through <code>Box</code>, <code>Vec</code>, <code>HashMap</code>, <code>HashSet</code> or <code>Option</code> (a <code>Node(Box&lt;Pair&gt;)</code>
+whose <code>Pair</code> holds the next <code>Node</code>, a JSON value whose objects are maps of values), in one module or
+several. While the thread's stack is shallow the copy is the calls the rule writes; once a megabyte
+of it is used (or half, where the stack is smaller) the rest is copied in a loop over a stack of its
+own, which makes the same <code>clone</code> calls in the same order, so ten million links copy as well as ten.
+A <code>clone</code> a program writes itself is a function like any other: if it calls itself for each level,
+a deep enough value ends the stack with <code>diag.stack-exhausted</code>.</p>
+<p>Destroying such a value takes no call for each level either, whatever its fields are: a
+field with a <code>drop</code> of its own or a <code>Vec&lt;String&gt;</code> declared before the link is destroyed after the
+whole rest of the list (fields go last declared first), as the rule says, and the list is still
+destroyed in one loop. A million nodes that each hold a value with a destructor are destroyed as ten
+are, in the same order.</p>
+<p>A type nests at most 64 type constructors (<code>[Type-Depth]</code>): <code>i32</code> nests 1, <code>Box&lt;Vec&lt;i32&gt;&gt;</code>
+nests 3, and a struct or enum nests 1 wherever its name is written, whatever its fields are. The
+limit holds for a type the program writes and for the type of every expression (<code>Some(</code> written 64
+times around a value is refused, <code>diag.type-too-deep</code>); a reference or a slice at the outside is not
+counted, so a value of any allowed type can be borrowed. No program written by hand comes near it;
+a type that deep is given a name.</p>
 <p>Inference is <em>local and downward</em>. A type parameter is found from, in order: an
 explicit type argument (<code>identity&lt;i64&gt;(5)</code>), the type of an argument in the same call, or the
 <em>expected type</em> where the call appears (a declared variable type, a parameter type, a field
@@ -4723,7 +4728,7 @@ bitstruct Flags : <span class="t">u8</span> { carry : <span class="n">1</span>; 
     Flags f = Flags { .carry = <span class="n">2</span>, .zero = <span class="n">0</span>, .pad = <span class="n">0</span> };  <span class="c">// <span class="bad">✗</span> 2 does not fit 1 bit: <span class="dg">diag.narrowing-overflow</span></span>
 }</code></pre></figure>
 <h3>Arrays</h3>
-<p><code>array&lt;T, N&gt;</code> holds exactly <code>N</code> elements; <code>N</code> is a constant expression — a literal, a <code>const</code> name (<code>m::N</code> too), or <code>+ - * / % &amp; | ^ &lt;&lt; &gt;&gt; ~ ( )</code> over them, or <code>min_value</code>, <code>max_value</code>, <code>widen</code>, <code>narrow</code> of an integer type, or <code>sizeof</code> and <code>alignof</code> of any type the program lays out (<code>const usize S = sizeof&lt;u32&gt;();</code> then <code>array&lt;u8, S&gt;</code>; <code>array&lt;u8, sizeof&lt;Vec&lt;u8&gt;&gt;()&gt;</code>; not a type parameter), computed before the program runs (D-0126); outside parentheses <code>&gt;</code> ends it, so <code>Vec&lt;array&lt;u8, N * 2&gt;&gt;</code> reads as expected. The literal form is <code>[a, b,
+<p><code>array&lt;T, N&gt;</code> holds exactly <code>N</code> elements; <code>N</code> is a constant expression — a literal, a <code>const</code> name (<code>m::N</code> too), or <code>+ - * / % &amp; | ^ &lt;&lt; &gt;&gt; ~ ( )</code> over them, or <code>min_value</code>, <code>max_value</code>, <code>widen</code>, <code>narrow</code> of an integer type, or <code>sizeof</code> and <code>alignof</code> of any type the program lays out (<code>const usize S = sizeof&lt;u32&gt;();</code> then <code>array&lt;u8, S&gt;</code>; <code>array&lt;u8, sizeof&lt;Vec&lt;u8&gt;&gt;()&gt;</code>), computed before the program runs (D-0126), one value for the whole program (<code>[Array-Length-Constant]</code>). So a length cannot use <code>sizeof</code> of a type parameter (<code>[Array-Length-Type-Param]</code>: the array's type would change with each use of the function; a <code>Vec::filled(sizeof&lt;T&gt;(), 0)</code> or a type parameter over the whole array says it instead), nor the size of a type that holds the array (<code>[Array-Length-Self-Size]</code>: no length satisfies it); both are refused. Outside parentheses <code>&gt;</code> ends it, so <code>Vec&lt;array&lt;u8, N * 2&gt;&gt;</code> reads as expected. The literal form is <code>[a, b,
 c]</code>. Indexing takes a <code>usize</code> and is bounds-checked: a literal index out of range is rejected
 statically, a computed one faults at run time with <code>diag.index-out-of-bounds</code>. Arrays of plain
 elements are plain (copied on assignment); an array of resources is a resource.</p>
@@ -8059,7 +8064,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><a href="#stdref-std-memory-Arc"><code>Arc</code></a>, <code class="priv">ArcBox</code>, <a href="#stdref-std-memory-ArcWeak"><code>ArcWeak</code></a>, <a href="#stdref-std-memory-Box"><code>Box</code></a>, <a href="#stdref-std-memory-Rc"><code>Rc</code></a>, <code class="priv">RcBox</code>, <a href="#stdref-std-memory-Weak"><code>Weak</code></a></td></tr>
-<tr><td>Functions</td><td><code class="priv">rc_confined</code></td></tr>
+<tr><td>Functions</td><td><code class="priv">clone_into</code>, <code class="priv">rc_confined</code></td></tr>
 <tr><td><code>RcBox::</code></td><td><code class="priv">release_weak</code></td></tr>
 <tr><td><code>Rc::</code></td><td><a href="#stdref-std-memory-Rc-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Rc-downgrade"><code>downgrade</code></a>, <a href="#stdref-std-memory-Rc-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Rc-get"><code>get</code></a>, <a href="#stdref-std-memory-Rc-new"><code>new</code></a></td></tr>
 <tr><td><code>Weak::</code></td><td><a href="#stdref-std-memory-Weak-clone"><code>clone</code></a>, <a href="#stdref-std-memory-Weak-drop"><code>drop</code></a>, <a href="#stdref-std-memory-Weak-upgrade"><code>upgrade</code></a></td></tr>
@@ -14659,7 +14664,7 @@ ArcWeak&lt;<span class="p">String</span>&gt; w2 = clone(&amp;w);
 <h4 id="stdref-std-memory-Box-clone" class="stdref-item"><code>Box::clone</code> <span class="std-file">fn</span></h4>
 <figure class="code sig"><pre><code><span class="k">export</span> <span class="k">fn</span> <span class="p">Box</span>::clone&lt;T: clone&gt;(<span class="t">ref</span>&lt;<span class="p">Box</span>&lt;T&gt;, <span class="t">shared</span>&gt; b) : <span class="p">Box</span>&lt;T&gt;</code></pre></figure>
 <p>A new <code>Box</code> holding a copy of the value in <code>b</code>; what <code>clone(&amp;b)</code> calls for a <code>Box</code>.</p>
-<p>A chain of boxes, whose type links to one more of itself (<code>Branch(Box&lt;Tree&gt;)</code>, a list of <code>Option&lt;Box&lt;Node&gt;&gt;</code>), is copied by its derived <code>clone</code> at any length: past a thousand links it copies the rest with a loop. So is a tree whose values have two or more such links (a struct&#x27;s <code>left</code> and <code>right</code>, a variant&#x27;s <code>Add { Box&lt;Expr&gt; a; Box&lt;Expr&gt; b; }</code>): past a thousand levels it copies the rest with a loop over a stack of its own. A type that links to itself only through another type (<code>Node(Box&lt;Pair&gt;)</code>), or one with a <code>clone</code> of its own, takes a call for each level, so millions of levels can exhaust the stack (<code>diag.stack-exhausted</code>).</p>
+<p>A value whose types link to one another (a list of <code>Option&lt;Box&lt;Node&gt;&gt;</code>, a tree with <code>left</code> and <code>right</code>, an <code>Add { Box&lt;Expr&gt; a; Box&lt;Expr&gt; b; }</code>, types that hold each other through <code>Box</code>, <code>Vec</code> or <code>HashMap</code>) is copied by its derived <code>clone</code> at any depth: once the thread&#x27;s stack is deep, the copy goes on in a loop over a stack of its own, which makes the same <code>clone</code> calls in the same order. A <code>clone</code> a program writes itself takes the calls it makes, so its own recursion can exhaust the stack (<code>diag.stack-exhausted</code>).</p>
 </div>
 <div class="stdref-entry">
 <h4 id="stdref-std-memory-Box-into_inner" class="stdref-item"><code>Box::into_inner</code> <span class="std-file">fn</span></h4>
@@ -18618,6 +18623,7 @@ rule is applied statically where the checker can see the problem and dynamically
 <tr><td><code>diag.static-assert-not-constant</code></td><td>static</td><td>a <code>static_assert</code> condition (or message argument) is not a <code>bool</code> constant expression</td><td>check run-time values with <code>assert</code>; name compile-time values with <code>const</code></td></tr>
 <tr><td><code>diag.duplicate-item</code></td><td>static</td><td>two declarations add the same qualified name, or an entry point (<code>extern fn</code> with a body) takes a name C, its library or the runtime has</td><td>rename one, or move it into a module; rename the entry point (a module does not change its C name)</td></tr>
 <tr><td><code>diag.instantiation-unbounded</code></td><td>static</td><td>a generic function's instantiations do not end: a type argument nested over 64 deep or of over 4,096 parts, or a generic type whose fields hold it at a larger argument (<code>spec/16</code> <code>[Type-Recursion-Expanding]</code>)</td><td>pass the larger value as a type the function already has (a <code>Vec</code>, a <code>Box</code> of one type)</td></tr>
+<tr><td><code>diag.type-too-deep</code></td><td>static</td><td>a type nests more than 64 type constructors (<code>[Type-Depth]</code>): one the program writes, or an expression's (<code>Some(</code> written 64 times around a value); a reference or slice at its outside is not counted</td><td>give the inner part a name of its own: a struct or an enum that holds it nests 1 wherever it is written</td></tr>
 <tr><td><code>diag.duplicate-local</code></td><td>static</td><td>a name declared twice in one block (a function's parameters and a loop's or pattern's names count as declared in the block they govern)</td><td>assign to the existing variable, or choose another name; an inner block may shadow it</td></tr>
 <tr><td><code>diag.foreign-associated-fn</code></td><td>static</td><td><code>fn T::name</code> in a module that does not declare <code>T</code> (for example <code>fn Vec::first_or</code> outside <code>std</code>)</td><td>declare a plain function, or put it in <code>T</code>'s module</td></tr>
 <tr><td><code>diag.no-main</code></td><td>static</td><td>no <code>fn main()</code> at the root module (a <code>main</code> inside a module is just <code>m::main</code>)</td><td>declare <code>fn main()</code> at the root, or run the file that has one</td></tr>
@@ -19127,6 +19133,9 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>cb_at</code> (inline)</td><td>before a statement that may fault without a location of its own</td><td>stores the file and line in <code>cb_at_pos</code></td></tr>
 <tr><td><code>cb_where</code>, <code>cb_set_where</code>, <code>cb_set_stack_floor</code></td><td>defined by the generated program, called by the runtime</td><td>read and set the two thread-locals, which live in the program so that its stores to them are plain</td></tr>
 <tr><td><code>cb_stack_check</code> (inline), <code>cb_stack_exhausted</code></td><td>a function's entry</td><td>[Call]'s stack limit: below the floor is <code>diag.stack-exhausted</code>, raised as a fault</td></tr>
+<tr><td><code>cb_clone_now</code> (inline), <code>cb_stack_deep_at</code>, <code>cb_set_stack_deep</code></td><td>the entry of a linked type's derived <code>clone</code></td><td>whether the thread's stack is deep (a megabyte used, or half of a smaller stack): the copy then leaves its calls for the loop; the mark is a thread-local of the program, set by the runtime with the floor</td></tr>
+<tr><td><code>cb_clone_walk</code></td><td>a linked type's derived <code>clone</code>, once the stack is deep</td><td>copies the value in one loop over a stack of its own, by the type descriptors: each field in declaration order, a <code>Box</code>'s referent, a <code>Vec</code>'s elements and a <code>HashMap</code>'s entries in order, a part with a <code>clone</code> of its own by calling it; a fault in a called <code>clone</code> ends what the copy had finished, once</td></tr>
+<tr><td><code>cb_clone_table</code>, <code>cb_clone_row</code></td><td>before the program starts (a constructor)</td><td>the program's table of the types the loop reaches that are not copied field by field (a <code>Box</code>, a <code>Vec</code>, a <code>HashMap</code>, a type with its own <code>clone</code> and the function that calls it)</td></tr>
 <tr><td><code>cb_index_check</code> (inline)</td><td>an index into an array, slice or <code>Vec</code></td><td>the comparison, and <code>cb_fault(&quot;diag.index-out-of-bounds&quot;)</code></td></tr>
 </tbody>
 </table>
@@ -19216,6 +19225,7 @@ for a result on the way back.</p>
 <tbody>
 <tr><td><code>cb_fn_item</code>, <code>cb_fn_item_pure</code></td><td>a function's name used as a value</td><td>the one box kept for that function; <code>_pure</code> when its reference parameters are only used directly</td></tr>
 <tr><td><code>cb_fn_box</code></td><td>a closure expression</td><td>a heap box that owns the closure's object of captures</td></tr>
+<tr><td><code>cb_fn_box_plain</code></td><td>a closure of plain captures in a decided program</td><td>its box with no object, from the thread's own lists; ended with no lock</td></tr>
 <tr><td><code>cb_fn_pure</code>, <code>cb_fn_mark_pure</code></td><td>a native body deciding whether it may pass element references with no path</td><td>whether the <code>fn</code> value keeps nothing of its arguments; marks a closure's code as such</td></tr>
 <tr><td><code>cb_fn_copy</code>, <code>cb_fn_read</code>, <code>cb_fn_split</code>, <code>cb_fn_moved_out</code></td><td>a <code>fn</code> value is read from a place</td><td>[Read]: copies the handle, cloning a closure's box (or sharing it, for a closure no copy can tell apart); or moves it out when the closure owns a resource, for one slot or for each <code>fn</code> slot of a value; <code>cb_fn_moved_out</code> empties the fn slots a raw read moved out</td></tr>
 <tr><td><code>cb_fn_moved</code></td><td>a call through a slot that was emptied</td><td>the fault for it</td></tr>
@@ -19240,6 +19250,8 @@ fail there, and takes the general path when an object lies over the cells it wou
 <tr><td><code>cb_deallocate</code>, <code>cb_deallocate_at_once</code> (inline), <code>cb_deallocate_plain</code>, <code>cb_deallocate_plain_at_once</code> (inline)</td><td><code>deallocate</code>, a container's end</td><td>[Deallocate]: releases the objects over the cells and their slots, then frees the block; <code>_plain</code> for cells that never held a reference; in line when there is nothing to release</td></tr>
 <tr><td><code>cb_reallocate_plain</code>, <code>cb_reallocate_plain_fast</code> (inline)</td><td>a <code>Vec</code> of plain elements grows</td><td>allocate, copy, deallocate as one step: <code>realloc</code>, or nothing when both sizes are of one class</td></tr>
 <tr><td><code>cb_free_block</code>, <code>cb_block_free</code> (inline)</td><td>the last step of a deallocation</td><td>hands the block back, to its class's list in line when small</td></tr>
+<tr><td><code>cb_allocate_mt</code>, <code>cb_deallocate_mt</code>, <code>cb_deallocate_plain_mt</code>, <code>cb_free_block_mt</code>, <code>cb_free_mine</code> (inline)</td><td>the paths above once a thread has started</td><td>the same steps on the calling thread's own lists (<code>cb_heap_mine</code>, a <code>cb_heap_head</code>); a block freed by another thread goes on the freeing thread's list</td></tr>
+<tr><td><code>cb_heap_mine</code>, <code>cb_heap_head</code>, <code>cb_heap_spill</code></td><td>inside those paths</td><td>the thread's heap; a list past its limit goes whole to the central lists</td></tr>
 <tr><td><code>cb_drop_plain_buf</code> (inline)</td><td>a <code>String</code> or <code>Vec</code> of plain elements with no object ends</td><td>frees its buffer at once when no object lies over it, else <code>cb_drop_local</code></td></tr>
 <tr><td><code>cb_vec_drop_plain</code></td><td><code>Vec::drop</code> for plain elements</td><td>ends every element object still over the buffer</td></tr>
 <tr><td><code>cb_copy_raw</code>, <code>cb_copy_raw_at_once</code> (inline)</td><td><code>copy_raw</code></td><td>[Copy-Raw]: <code>memmove</code>, and the slots of any references among the bytes move with them</td></tr>
@@ -19263,6 +19275,7 @@ notes them in a table on its C stack.</p>
 <tbody>
 <tr><td><code>cb_notes_push</code></td><td>such a function is entered, or binds such a local</td><td>registers the table for the unwind</td></tr>
 <tr><td><code>cb_notes_pop</code>, <code>cb_notes_drop</code></td><td>the function returns; one temporary with a destructor ends</td><td>the table, or the one entry, leaves</td></tr>
+<tr><td><code>cb_notes_mine</code>, <code>cb_notes_head</code>, <code>cb_notes_pop_at_once</code> (inline)</td><td>the push and the pop in line</td><td>the thread's own stack of tables; a pop that takes the table the last push left</td></tr>
 </tbody>
 </table>
 <h4>Threads, mutexes and atomics</h4>
@@ -19278,6 +19291,8 @@ notes them in a table on its C stack.</p>
 <tr><td><code>cb_lock</code>, <code>cb_lock_pathless</code></td><td><code>lock(&amp;m)</code></td><td>[Lock]: waits for the mutex (<code>diag.mutex-reentrant-lock</code> if this thread holds it) and returns the lock path's token, which the guard holds; <code>_pathless</code> in a program with no paths</td></tr>
 <tr><td><code>cb_lock_bare</code>, <code>cb_unlock_bare</code>, <code>cb_unlock_signal</code></td><td><code>std</code>'s own bodies, which lock with no guard object</td><td>lock and unlock; <code>_signal</code> wakes waiters and unlocks in one step</td></tr>
 <tr><td><code>cb_event_op</code></td><td><code>Channel</code>'s waits and wake-ups</td><td>an event's count: read, wait for a change, signal</td></tr>
+<tr><td><code>cb_chan_lock</code>, <code>cb_chan_unlock</code>, <code>cb_chan_release</code>, <code>cb_chan_hold</code>, <code>cb_chan_unhold</code></td><td>a native send or receive</td><td>the channel's own lock, one compare-and-swap each way with no entry in the held list; <code>_hold</code> notes it while the ring grows, so a fault there still poisons the channel</td></tr>
+<tr><td><code>cb_chan_wait</code>, <code>cb_chan_wake</code>, <code>cb_event_head</code></td><td>a native send or receive that must wait, or wakes</td><td>a wait that spins briefly, then sleeps in the kernel on a word; the wake-ups a put owes; the head of an event count, read in line to learn that nobody sleeps</td></tr>
 <tr><td><code>cb_atomic_wait</code>, <code>cb_atomic_point</code>, <code>cb_spin_hint</code></td><td><code>Atomic</code>'s wait and notify; any atomic operation under a schedule; a spin loop</td><td>[Atomic-Wait], [Atomic-Notify]; a point where <code>--explore</code> may pass the turn; the processor's pause</td></tr>
 </tbody>
 </table>
@@ -19299,8 +19314,9 @@ point's stub registers a thread the runtime does not know on its first call.</p>
 <table>
 <thead><tr><th>Name</th><th>When the generated C uses it</th><th>What it does</th></tr></thead>
 <tbody>
-<tr><td><code>cb_entries_on</code></td><td><code>main</code>, in a program with entry points</td><td>each thread allocates from its own heap and locking stays on for the whole run, so a thread can arrive at any moment</td></tr>
+<tr><td><code>cb_entries_on</code></td><td><code>main</code>, in a program with entry points</td><td>each thread allocates from its own heap; the first thread holds the door, so a thread can arrive at any moment</td></tr>
 <tr><td><code>cb_entry_enter</code></td><td>each entry point's stub</td><td>a thread the runtime did not start is registered on its first call and released when it ends; any other goes on</td></tr>
+<tr><td><code>cb_door_out</code>, <code>cb_door_in</code>, <code>cb_entry_leave</code></td><td>a call out to C, a wait on input, a socket, a process or the clock; an entry's return</td><td>the first thread runs unlocked behind a door until a C thread arrives; it opens the door whenever it leaves the program's own code, so an arriving thread turns locking on only then</td></tr>
 </tbody>
 </table>
 <h4>The standard library's way out</h4>
@@ -19397,6 +19413,7 @@ observed, never what the program computes.</p>
 <tr><td><code>COBALTC_RECORD=full</code> or <code>check</code></td><td>Every entry goes to the runtime (<code>cb_inline_off</code>): <code>full</code> keeps the full record of references, for comparison with the light one; <code>check</code> stops where a light reference reaches something that should have recorded it.</td></tr>
 <tr><td><code>COBALTC_REPLAY_TRACE=FILE</code></td><td>Writes the run's steps in the format of the proved machine in <code>proofs/</code>, for replaying against it.</td></tr>
 <tr><td><code>COBALTC_RT_STATS=1</code></td><td>A test hook: counts of what the runtime recorded, and what it still holds when the program ends.</td></tr>
+<tr><td><code>COBALTC_CLONE_LOOP_AT=N</code></td><td>A test hook: a linked type's derived <code>clone</code> leaves its calls for the loop (<code>cb_clone_walk</code>) once <code>N</code> bytes of the thread's stack are used, rather than a megabyte; <code>0</code> has every such copy made by the loop, so the two forms can be compared on the same program.</td></tr>
 <tr><td><code>COBALTC_HASH_SEED=N</code></td><td>Read at the first hash rather than at the start: the hash tables' seed is made from the number <code>N</code>, not drawn from the system, so two runs place their entries alike and execute the same instructions. For measuring.</td></tr>
 </tbody>
 </table>
