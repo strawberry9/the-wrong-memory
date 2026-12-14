@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.121301</div>
+<div class="sub">Specification edition 2026.121401</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.121301</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.121401</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -489,14 +489,25 @@ spans several files names them itself: <code>module parser &quot;./parser.cb&quo
 path relative to the file that says so (§17), and <code>extern &quot;./fast.c&quot;;</code> or <code>extern &quot;z&quot;;</code> links C code
 of the program's own or an installed library (§20). <code>cobc main.cb</code> then builds the whole program
 from that one file, and <code>cobc --run main.cb</code> runs it, with nothing else to keep in step (D-0231).</p>
-<h4>How long a build takes, and <code>--lto</code></h4>
+<h4>How long a build takes, the compiled std, and <code>--lto</code></h4>
 <p><code>cobc</code> writes the program's C, the <code>std</code> it reaches included, as one file, and the
 C compiler compiles it as one file with no link-time optimisation. A program that uses little of <code>std</code>
-builds quickly. One that reaches much of it takes longer: <code>http_get</code> brings in the HTTP
-client, TLS, X.509 and compression, and most of its build time is the C compiler's, not <code>cobc</code>'s. <code>-O 0</code> builds
-faster than the default <code>-O 2</code>. Every build is an honest
-compile: <code>cobc</code> keeps no cache of earlier builds, so building a program again costs the whole time
-again.</p>
+builds quickly. One that reaches much of it, as <code>http_get</code> brings in the HTTP client, TLS, X.509 and
+compression, would spend most of its build in the C compiler compiling <code>std</code> again; the compiled std
+(D-0352) spares it that. <code>std</code> is lowered alone once, when the compiler is built (<code>cobc --build-std</code>), and
+each larger <code>std</code> function whose C in this program is byte for byte the library's is left out of the
+program's file and linked from an object, compiled the first time a build needs it with the same C
+compiler, level, <code>-g</code> and <code>-march</code>, and kept beside the runtime. A short function, and one that only
+code staying in the program calls, stays in the program, so the C compiler inlines it as before; the
+program runs the same, and about as fast, either way. The first build with a new compiler, C compiler
+or set of flags compiles the objects it needs, on all the machine's cores; the builds after it do
+not. A program the compiler decides (most are) goes further: a <code>std</code> function the library holds whole,
+with everything it reaches, is not lowered for this program at all, and its body, checked when the
+library was made, is not checked again; only its declaration is read, so every call of it is checked as
+always. Where that cannot stand, as for a program that keeps paths, <code>cobc</code> makes the build again from
+the source without it; the program is the same and only the time differs. <code>cobc -v</code> says how many
+functions were linked, how many were never lowered and why the rest stayed, and <code>--no-std-objects</code>
+compiles everything, as before. <code>-O 0</code> builds faster than the default <code>-O 2</code>.</p>
 <p><code>cobc --lto</code> compiles a large program's C in parts instead, at most eight, all at
 once on the machine's cores, and links them with link-time optimisation where the C compiler has it
 (GCC's <code>-flto</code>; Clang's ThinLTO, through Clang's own <code>lld</code> or through <code>gold</code>); a program of under a
@@ -12139,8 +12150,10 @@ the tracked build gives. A program stops being decided as soon as one function l
 the run: a reference whose origin the compiler cannot follow, an overlap that depends on values, a
 <code>Vec</code> of views or a struct holding a reference that leaves the function that made it (passed on,
 returned holding what is not a parameter's, stored where a parameter reaches), a thread whose
-handle leaves the frame that lent it something. <code>cobc -v</code>
-says which: "lowered pathless", or "kept paths" with the file and line of the first such conflict.
+handle leaves the frame that lent it something. <code>cobc</code> says so in one line when it builds such a
+program ("note: the program keeps a record of references as it runs", with the function, the line and
+the reason), and <code>cobc -v</code>
+says which either way: "lowered pathless", or "kept paths" with the file and line of the first such conflict.
 A decided program is lowered knowing it, and <code>-v</code> says "lowered pathless and decided": a view, or any
 value that only holds references, is then plain data with no runtime record at all (D-0285). A value
 passed to a function or returned from one goes as its bytes, with no runtime record of its own
@@ -12200,8 +12213,14 @@ and after that nothing — and since D-0293 the nothing is no call either: the g
 reference's kind, and an owner's binding a one-byte mark, before it would call the runtime. The record is kept only where it is needed: a reference stored into data
 becomes a holder as it is stored, a reference arriving in a function that left a conflict to the run
 is recorded as it arrives, an element reference is light too once the element's object persists
-(D-0295), and slices, views, lock guards and what a thread is lent are recorded everywhere. So a program that keeps paths for one function pays for that function,
-not for all of them.</p>
+(D-0295), and views, lock guards and what a thread is lent are recorded everywhere. A slice is recorded once, when
+it is formed; in a function the compiler decided, a slice bound by <code>let</code> is then indexed directly, an element
+reference bound by <code>let</code> is the element's address, <code>m[i][j] += x</code> reaches the inner element at once, and an
+element reached through a reference the caller handed down is not checked against the record again at each
+access (D-0353). So a program that keeps paths for one function pays for that function,
+not for all of them. What still costs in the others is forming a slice or view, each time one is formed: a
+loop that forms a slice of a few elements on every turn pays more for the forming than for the elements,
+and is better given one slice before the loop.</p>
 <p>To see where your own program still pays for tracking, run <code>cobc --report-tracking prog.cb</code>. It
 compiles nothing: for a decided program it says so, and lists by line the frames, statement scopes
 and objects its generated C still writes for an unwind (D-0315), for most decided programs none;
@@ -19834,6 +19853,7 @@ proved unnecessary, and the same two functions are:</p>
 <figure class="code"><div class="code-head"><span class="code-title">cobc --keep-c --no-line-directives point.cb</span></div><pre><code>CB_SMALL void f_bump__dir(cb_ref p_p)
 {
     enum { cb_lf = 1 };
+    uint64_t cb_seen[4] = { 0, 0, 0, 0 };
     void *l_p_p = p_p.p;
     int32_t t1 = (*(struct s_Point *)l_p_p).x;
     int32_t t2 = ((int32_t)1ULL);
@@ -19845,6 +19865,7 @@ proved unnecessary, and the same two functions are:</p>
 void f_main(void)
 {
     enum { cb_lf = 1 };
+    uint64_t cb_seen[4] = { 0, 0, 0, 0 };
     int32_t t2 = ((int32_t)1ULL);
     int32_t t3 = ((int32_t)2ULL);
     struct s_Point st4;
@@ -20001,7 +20022,7 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>struct cb_pos</code>, <code>cb_at_pos</code></td><td>The statement now executing, a thread-local the generated program defines.</td></tr>
 <tr><td><code>struct cb_note</code></td><td>One entry of a function's table of noted locals: address, moved flag, type, whether bound now.</td></tr>
 <tr><td><code>CB_SHARED</code>, <code>CB_EXCLUSIVE</code></td><td>A borrow's mode.</td></tr>
-<tr><td><code>CB_LIGHT</code>, <code>CB_ROOT</code>, <code>cb_lf</code></td><td>A token's kind bits; <code>cb_lf</code> is 0 in the header and shadowed by 1 at the start of a decided body, where a borrow from a vouched token is light.</td></tr>
+<tr><td><code>CB_LIGHT</code>, <code>CB_ROOT</code>, <code>cb_lf</code>, <code>cb_seen</code></td><td>A token's kind bits; <code>cb_lf</code> is 0 in the header and shadowed by 1 at the start of a decided body, where a borrow from a vouched token is light. <code>cb_seen</code> is declared beside it there: the recorded references the body has already checked, so that each is checked at its first access and not at every one.</td></tr>
 <tr><td><code>cb_marks</code>, <code>cb_inline_off</code></td><td>For each heap one byte for each object, nonzero while a recorded path is on it; and a flag that sends every entry to the runtime (set under <code>COBALTC_RECORD</code>).</td></tr>
 <tr><td><code>cb_live_threads</code>, <code>cb_threaded</code>, <code>cb_sched_flag</code></td><td>How many threads run (1: this one is alone); whether a thread was ever started; whether a schedule runs the threads (<code>--explore</code>).</td></tr>
 <tr><td><code>cb_reclaimed_entries</code>, <code>cb_reclaimed_pages</code></td><td>The count of objects over raw cells, in all and by page: the gates of the element fast paths.</td></tr>
@@ -20155,6 +20176,7 @@ fail there, and takes the general path when an object lies over the cells it wou
 <tr><td><code>cb_raw_move_in</code>, <code>cb_raw_move_out</code></td><td><code>*p = v</code> and a read of <code>*p</code> where the value is a resource</td><td>[Rawptr-Move-In], [Rawptr-Move-Out]: the object's record goes into, or comes out of, raw storage</td></tr>
 <tr><td><code>cb_elem_borrow</code>, <code>cb_elem_borrow_here</code>, <code>cb_elem_borrow_datum</code></td><td><code>Vec::index</code> and its relatives return a reference to an element</td><td>[Reclaim] and [Borrow] together: an object over the element and a path to it, in flight, recorded in the current scope, or sent as reference data</td></tr>
 <tr><td><code>cb_elem_access</code> (inline), <code>cb_elem_access_if</code> (inline), <code>cb_elem_access_slow</code></td><td><code>v[i]</code> read or written at once</td><td>nothing while no object lies near the element (<code>cb_reclaimed_any</code>, <code>cb_reclaimed_near</code>); otherwise [Read]'s or [Write]'s premises on the object there</td></tr>
+<tr><td><code>cb_elem_step</code> (inline), <code>cb_elem_step_slow</code></td><td><code>m[i][j] = e</code>, <code>m[i].xs[j] = e</code>: a write inside an element, in a function the compiler decided (D-0353)</td><td>nothing while no object lies near the outer element; otherwise the element is borrowed, the write checked through it, and the path ended at once</td></tr>
 <tr><td><code>cb_reclaimed_any</code>, <code>cb_reclaimed_near</code>, <code>cb_cells_busy</code> (all inline), <code>cb_cells_held</code></td><td>the gates of the paths above</td><td>whether any object lies over raw cells at all, on these pages, over exactly these cells</td></tr>
 <tr><td><code>cb_live_at</code>, <code>cb_live_in</code>, <code>cb_live_in2</code>, <code>cb_live_in_q</code> (inline), <code>cb_live_in2_q</code> (inline)</td><td>the entry of a native body</td><td>whether a live object lies over the cells: if so the body takes its general, checked path</td></tr>
 <tr><td><code>cb_gate</code>, <code>cb_slots</code>, <code>cb_blocks_from_malloc</code></td><td>inside the inline paths above</td><td>read <code>cb_alloc_gate</code> and <code>cb_slots_used</code> (atomically under a sanitizer); <code>cb_blocks_from_malloc</code> is a constructor that closes the gate in a sanitized build</td></tr>
