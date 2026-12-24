@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.122101</div>
+<div class="sub">Specification edition 2026.122401</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.122101</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.122401</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -887,7 +887,7 @@ while the program runs, and stops it at the line where it happens (§08–§10).
 {
     <span class="p">Vec</span>&lt;Reading&gt; entries = <span class="p">Vec</span>::new();
     <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> entries, Reading { .tenths = <span class="n">120</span>, .sensor = <span class="n">1</span> });
-    <span class="t">ref</span>&lt;Reading, <span class="t">shared</span>&gt; first = <span class="p">Vec</span>::index_shared(&amp;entries, <span class="n">0</span>);
+    <span class="t">ref</span>&lt;Reading, <span class="t">shared</span>&gt; first = &amp;entries[<span class="n">0</span>];
     <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> entries, Reading { .tenths = <span class="n">215</span>, .sensor = <span class="n">1</span> });  <span class="c">// <span class="bad">✗</span> the push may move the elements</span>
     <span class="p">printf</span>(<span class="s">&quot;%d\n&quot;</span>, first.tenths);                                     <span class="c">//   while `first` still points into them</span>
 }</code></pre></figure>
@@ -956,7 +956,7 @@ while the program runs, and stops it at the line where it happens (§08–§10).
 <h3 id="tour-diagnostic">Reading a diagnostic</h3>
 <p>This is what <code>cobc</code> prints for the first example above, a reference kept across a
 push:</p>
-<figure class="code"><div class="code-head"><span class="code-title">cobc --check tour.cb</span></div><pre><code>error[diag.aliasing-conflict]: `first` still borrows `entries`, so it cannot be written or borrowed `mut` here; end that borrow first
+<figure class="code"><div class="code-head"><span class="code-title">cobc --check tour.cb</span></div><pre><code>error[diag.aliasing-conflict]: `first` still borrows `entries[0]` (borrowed at 13:34), so `entries` cannot be written or borrowed `mut` here; `first` is used again at 15:20
   --&gt; tour.cb:14:15
    |
 14 |     Vec::push(&amp;mut entries, Reading { .tenths = 215, .sensor = 1 });
@@ -964,7 +964,7 @@ push:</p>
    = repair: end the conflicting reference (let its holder go out of scope) before this access, or use `shared` on both sides
 </code></pre></figure>
 <ul>
-<li><strong>The first line</strong> says what went wrong. <code>error</code> means the program was rejected before it ran; a check that fails while the program runs is a <code>fault</code> instead (<code>fault[diag.index-out-of-bounds]: index 5 is out of bounds for length 3</code>), and the program stops there. In the brackets is the diagnostic's identifier: it is the same in every implementation and every version, and the specification's diagnostic registry has an entry for each.</li>
+<li><strong>The first line</strong> says what went wrong. For two borrows that meet it names what holds the reference in the way, where that was borrowed, what cannot be done here, and where the reference is used again. <code>error</code> means the program was rejected before it ran; a check that fails while the program runs is a <code>fault</code> instead (<code>fault[diag.index-out-of-bounds]: index 5 is out of bounds for length 3</code>), and the program stops there. In the brackets is the diagnostic's identifier: it is the same in every implementation and every version, and the specification's diagnostic registry has an entry for each.</li>
 <li><strong><code>--&gt;</code></strong> gives the file, the line and the column, in the form editors and terminals turn into a link. A fault raised while a block's values end (a destructor's, or the stack running out while a long chain is destroyed) is located at the block's closing <code>}</code>.</li>
 <li><strong>The source line</strong>, with carets under the token the rule applies to.</li>
 <li><strong><code>= repair:</code></strong> is the registry's advice for this diagnostic.</li>
@@ -2537,8 +2537,8 @@ this one (the thing it was borrowed from). Forming a conflicting borrow is repor
 <p>The checker knows what each function does through each of its reference parameters: which
 fields it may read and which it may write, worked out from the function's body and the functions it
 calls. So a call that passes two references to the same storage, where the function writes through
-one while the other is in use, is rejected at the call, and the diagnostic says what the function
-does through which argument.</p>
+one while the other is in use, is rejected at the call, and the diagnostic names the two borrows
+that meet.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Two references to one variable in a call</span><span class="badge bad">rejected: diag.aliasing-conflict</span></div><pre><code><span class="k">fn</span> set_then_read(<span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">exclusive</span>&gt; a, <span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">shared</span>&gt; b) : <span class="t">i32</span>
 {
     *a = <span class="n">1</span>;
@@ -2548,7 +2548,7 @@ does through which argument.</p>
 <span class="k">fn</span> main()
 {
     <span class="t">i32</span> x = <span class="n">0</span>;
-    set_then_read(&amp;<span class="k">mut</span> x, &amp;x);        <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span>: set_then_read writes x through argument 1</span>
+    set_then_read(&amp;<span class="k">mut</span> x, &amp;x);        <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span>: set_then_read writes x while b refers to it</span>
 }</code></pre></figure>
 <p>Most conflicts are reported before the program runs, marked <code>(static)</code>: whenever the
 program's text shows that a conflicting reference is live. That covers a borrow held in a variable, a
@@ -2556,8 +2556,10 @@ reborrow through a reference or a guard (<code>&amp;*r</code>, <code>&amp;r.f</c
 arguments a thread was spawned with, until <code>join</code>, and what a called function does through its
 parameters. What only the values decide is checked at run time, marked <code>(dynamic)</code>: two arguments
 that meet only for some values (two elements of one array chosen by computed indexes) when the call
-is made, from what the function may do with them; references kept inside data structures when the
-conflicting access runs. A run-time conflict found inside a called function is reported at that
+is made, from what the function may do with them; and a reference that only <em>may</em> refer to
+what is written, when the conflicting access runs. A reference may refer to a thing when it was made
+on one path of two, was read out of an element, or is the result of a function that returns one of
+several arguments. A run-time conflict found inside a called function is reported at that
 function's line, with notes: where the live reference was made (and the outermost statement running
 then), and the statements of the calls that reached the access, outermost first; a reference lent
 to a thread not yet joined says so, with the line of its <code>spawn</code> (also for a move of the value,
@@ -2610,9 +2612,9 @@ the code after the <code>if</code> uses it again. That holds at any depth: an <c
 inside a branch or a loop body (a <code>break</code> or <code>continue</code> ends only what the loop body declared).
 <code>text = String::copy(view)</code>, with <code>view</code> a view of <code>text</code> made in that value or last used there,
 is accepted: the view ends once the new text is made, before the old one is destroyed; so is the
-same for a field or a <code>Vec</code> element, <code>names[i] = String::copy(view)</code>. A <code>Vec</code> of shared references or views (memory only) ends
-at its last use too; a <code>Vec</code> of exclusive references keeps them until its block ends, so put it
-in a block of its own when the data it refers to is used after it.
+same for a field or a <code>Vec</code> element, <code>names[i] = String::copy(view)</code>. A <code>Vec</code> of references or views (memory only), shared or exclusive, ends
+at its last use too: a <code>Vec</code> of exclusive slices lent out one by one in a loop no longer holds
+the data once the loop is done.
 A reference variable lives to the end of its block, as before, when a closure in the same block
 captures it (a closure bound in an inner block lets it go when that block ends), when
 another reference was borrowed through it, or when a variable that can hold references (a
@@ -3068,25 +3070,29 @@ declared in an enclosing block, it is rejected statically as <code>diag.referenc
     *r;
 }</code></pre></figure>
 <p>The corrected form returns the value itself: <code>fn ok() : i32 { i32 x = 1; x }</code>.</p>
-<p>When the escape is not lexically visible (the reference is stored through another
-reference, into an aggregate the checker cannot see the owner of, or through a call), the static
-rule does not fire and the run-time check takes over. The program is still rejected, just later.</p>
+<p>A reference stored through another reference is followed too. If the referent certainly ends
+while what was stored is still to be used, the program is rejected at that end
+(<code>diag.destroy-while-aliased</code>). If it only may, as when the store is made on one path of two, the run
+checks: nothing happens at the end, and the first use of the dead reference stops the program.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Caught at use time</span><span class="badge bad">rejected: diag.stale-binding</span></div><pre><code><span class="k">struct</span> Holder
 {
     <span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">shared</span>&gt; r;
 }
 
-<span class="k">fn</span> stash(<span class="t">ref</span>&lt;Holder, <span class="t">exclusive</span>&gt; h)
+<span class="k">fn</span> stash(<span class="t">ref</span>&lt;Holder, <span class="t">exclusive</span>&gt; h, <span class="t">bool</span> keep)
 {
     <span class="t">i32</span> local = <span class="n">5</span>;
-    h.r = &amp;local;                     <span class="c">// a store through a reference: not lexically visible as an escape</span>
-}                                     <span class="c">// local ends here; whatever h points at now holds a dead reference</span>
+    <span class="k">if</span> (keep)
+    {
+        h.r = &amp;local;                 <span class="c">// on this path only, h keeps a reference to local</span>
+    }
+}                                     <span class="c">// local ends here; what h refers to may hold a dead reference</span>
 
 <span class="k">fn</span> main()
 {
     <span class="t">i32</span> outer = <span class="n">0</span>;
     <span class="k">auto</span> held = Holder { .r = &amp;outer };
-    stash(&amp;<span class="k">mut</span> held);
+    stash(&amp;<span class="k">mut</span> held, <span class="k">true</span>);
     *held.r;                          <span class="c">// <span class="bad">✗</span> <span class="dg">diag.stale-binding</span> (dynamic): first use of the dead reference</span>
 }</code></pre></figure>
 <h3>Returning references from functions</h3>
@@ -3192,9 +3198,9 @@ shape:</p>
     <span class="p">printf</span>(<span class="s">&quot;%s %s\n&quot;</span>, c, s);
 }</code></pre><div class="code-output"><span class="out-label">output</span><pre>blue none
 </pre></div></figure>
-<p>The checker does not follow which source the run picks: it knows only that the result is one
-of them. So every named argument stays borrowed while the result is used, and the result lives
-no longer than the shortest-lived of them:</p>
+<p>Every named argument stays borrowed while the result is used, and the result lives no longer
+than the shortest-lived of them. Which of them the result refers to, only the run knows. So a change
+to one of them while the result is still used is left to the run, which stops when it was that one:</p>
 <figure class="code"><div class="code-head"><span class="code-title">Every named argument stays borrowed</span><span class="badge bad">rejected: diag.aliasing-conflict</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> longer(<span class="t">ref</span>&lt;<span class="p">String</span>, <span class="t">shared</span>&gt; a, <span class="t">ref</span>&lt;<span class="p">String</span>, <span class="t">shared</span>&gt; b) : <span class="t">ref</span>&lt;<span class="p">String</span>, <span class="t">shared</span>&gt; from a, b
@@ -3212,9 +3218,9 @@ no longer than the shortest-lived of them:</p>
 <span class="k">fn</span> main()
 {
     <span class="p">String</span> x = <span class="s">&quot;abc&quot;</span>;
-    <span class="p">String</span> y = <span class="s">&quot;de&quot;</span>;
+    <span class="p">String</span> y = <span class="s">&quot;defg&quot;</span>;
     <span class="t">ref</span>&lt;<span class="p">String</span>, <span class="t">shared</span>&gt; l = longer(&amp;x, &amp;y);
-    <span class="p">String</span>::append(&amp;<span class="k">mut</span> y, <span class="s">&quot;!&quot;</span>);      <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span>: l may be y</span>
+    <span class="p">String</span>::append(&amp;<span class="k">mut</span> y, <span class="s">&quot;!&quot;</span>);      <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span> (dynamic): on this run l is y</span>
     <span class="p">printf</span>(<span class="s">&quot;%s\n&quot;</span>, l);
 }</code></pre></figure>
 <figure class="code"><div class="code-head"><span class="code-title">The result lives no longer than its shortest-lived source</span><span class="badge bad">rejected: diag.reference-escapes-scope</span></div><pre><code><span class="k">import</span> std;
@@ -3264,19 +3270,20 @@ argument outlives another; CobaltC has no lifetime names (<a href="#rust-types">
 comparison</a>).</p>
 <h3>Growth invalidates element references</h3>
 <p>A <code>Vec</code> may move its elements to a new buffer when it grows. A reference to an element
-obtained before a <code>push</code> that reallocates is stale afterwards. Where the checker can see both the
-borrow and the push in one function, it rejects the program; where it cannot (the push happens
-through a reference parameter, say), the stale reference faults at its next use. Either way it does
-not read freed memory.</p>
+obtained before a <code>push</code> that reallocates is stale afterwards. A reference you borrow yourself,
+<code>&amp;v[0]</code>, borrows the <code>Vec</code>, so a push while it is still used is rejected. A reference the library
+gives you out of its storage (<code>Vec::index_shared</code>, <code>HashMap::get</code>, <code>Queue::front</code>) is left to the run:
+only the values say whether that push moves the elements. It runs on when they stay where they are, and the
+stale reference faults at its next use when they moved. Either way it does not read freed memory.</p>
 <figure class="code"><div class="code-head"><span class="code-title">Holding an element reference across a push</span><span class="badge bad">rejected: diag.aliasing-conflict</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> main()
 {
     <span class="p">Vec</span>&lt;<span class="t">i32</span>&gt; v = <span class="p">Vec</span>::new();
     <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> v, <span class="n">10</span>);
-    <span class="k">auto</span> first = <span class="p">Vec</span>::index_shared(&amp;v, <span class="n">0</span>);   <span class="c">// a shared borrow into v, held by first</span>
+    <span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">shared</span>&gt; first = &amp;v[<span class="n">0</span>];          <span class="c">// a shared borrow of v, held by first</span>
     <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> v, <span class="n">20</span>);                   <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span>: an exclusive borrow of v</span>
-    *first;                                  <span class="c">//   while first (derived from v) is still live</span>
+    <span class="p">printf</span>(<span class="s">&quot;%v\n&quot;</span>, *first);                  <span class="c">//   while first is still to be used</span>
 }</code></pre></figure>
 <div class="callout rule"><div class="callout-title">Rules of thumb</div><ul>
 <li>Return values, not references, unless the result points into a reference parameter: with one such parameter that is implied, with several the <code>from</code> clause names the ones it may come from.</li>
@@ -4448,16 +4455,17 @@ checker does and leave out the run-time checks it has proved unnecessary (that i
 the performance chapter), but it may not accept a program the language rejects or reject one it accepts:
 the checks made before the run are the language's, and <code>cobc --check</code> makes exactly those. Within one
 function body, the
-checker tracks a few facts about each variable: whether it has been moved from, whether it has been
-initialised, which references were visibly borrowed from it, and whether a reference to it has been
-handed somewhere the checker cannot follow (a call, a field, a thread). At each checked operation
-the outcome is one of three:</p>
+checker tracks two facts about each variable, whether it has been moved from and whether it has been
+initialised, and it follows references by the <em>loans</em> they make: each borrow lends a place, and
+whatever holds the reference (a variable, a field, a closure, a thread's handle) holds that loan until its
+last use. An access conflicts when a loan of the same place, in a mode that does not permit it, is held
+by something still to be used. At each checked operation the outcome is one of three:</p>
 <table>
 <thead><tr><th>Outcome</th><th>When</th><th>Effect</th></tr></thead>
 <tbody>
-<tr><td>proven</td><td>the tracked facts guarantee the condition</td><td>no run-time check</td></tr>
-<tr><td>refuted</td><td>the tracked facts guarantee it fails</td><td>the program is rejected (a <em>static</em> diagnostic)</td></tr>
-<tr><td>unknown</td><td>the facts do not decide (a value computed at run time, a loop merged two states, a reference kept inside a data structure)</td><td>the run-time check runs, and faults if it fails (a <em>dynamic</em> diagnostic)</td></tr>
+<tr><td>proven</td><td>the condition holds whatever the values: no loan meets the access, the variable holds a value</td><td>no run-time check</td></tr>
+<tr><td>refuted</td><td>it fails every time the operation is reached</td><td>the program is rejected (a <em>static</em> diagnostic)</td></tr>
+<tr><td>unknown</td><td>only the run knows (a value computed at run time, a reference borrowed on one path of two, a reference sent through a channel)</td><td>the run-time check runs, and faults if it fails (a <em>dynamic</em> diagnostic)</td></tr>
 </tbody>
 </table>
 <p>For values, the analysis looks only at literals. So <code>2147483647 + 1</code> is refuted statically
@@ -4465,10 +4473,10 @@ and <code>add(2147483647, 1)</code> is checked when <code>add</code> runs. For r
 variables and parameters, the checker also knows what every function does through each reference
 parameter: which fields it may read and which it may write. So a call that hands a function <code>&amp;mut x</code>
 and <code>&amp;x</code>, where the function writes through the first, is refuted at the call, and so is a call that
-writes what a live reference of the caller still borrows. The diagnostic names the function and what
-it does through which argument. Two references chosen by computed indexes into one array are told apart
+writes what a live reference of the caller still borrows. The diagnostic names the borrow that is in
+the way, what holds it, and where it is used again. Two references chosen by computed indexes into one array are told apart
 only by their values, so the call checks them when it is made, from what the function may do with them,
-whichever way its body then goes; references kept inside data structures are checked when used.
+whichever way its body then goes; a reference that only may be to the place is checked when used.
 Three exceptions are stricter: definite assignment (§11), a use of a variable that may have been moved
 (§7), and reference escape (§10) reject on "unknown" rather than deferring.</p>
 <div class="callout rule"><div class="callout-title">Rules of thumb</div><ul>
@@ -6544,10 +6552,11 @@ waits for the thread and returns its result, consuming the handle. The result ma
 reference (or carry one, in a struct or an <code>Option</code>): the handle then holds the borrow until the
 <code>join</code> hands it over, so the source cannot be written meanwhile. A handle is a resource: if it is
 still alive when its scope ends, the thread is joined then and its result discarded, so a thread
-never outlives its handle. What a thread borrows is still checked at every use, as in any call: if
-the referent ends first (a handle kept in a variable declared outside the borrowed local's block,
-or an element released by a reallocating <code>Vec::push</code>), the thread's next use of it is
-<code>diag.stale-binding</code>.</p>
+never outlives its handle. What a thread was lent does not end before the join, plain data
+included (<code>[Lent-End]</code>): where the handle is kept outside the borrowed local's block, the end of
+that block is refused, or is the fault <code>diag.destroy-while-aliased</code>. Join the thread before the
+block ends. An element released by a reallocating <code>Vec::push</code> meanwhile makes the thread's next
+use of it <code>diag.stale-binding</code>.</p>
 <figure class="code"><div class="code-head"><span class="code-title">spawn and join</span><span class="badge ok">runs</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> work(<span class="t">i32</span> n) : <span class="t">i32</span>
@@ -7145,10 +7154,11 @@ copies one path, and two copies in two threads would be two writers no check cou
 <code>spawn</code> and <code>Channel::send</code> <em>lend</em> each exclusive reference they hand over: the thread gets a path
 of its own, borrowed from yours, and your copy conflicts with it until that thread is done with it.
 Lending the same reference to two threads at once is <code>diag.aliasing-conflict</code>, and so is writing through
-your copy while it is lent. A thread may use an exclusive reference only if it was handed it this way:
-one it finds inside a struct it was lent, inside a <code>Vec</code> moved to it, or inside a mutex belongs to the
-thread that made it, and using it faults while that thread runs. To give a thread exclusive access to
-something, pass the reference to <code>spawn</code> or send it through a channel.</p>
+your copy while it is lent. What a container keeps goes with it: give a thread a <code>Vec</code> of exclusive
+slices, or lend it <code>&amp;mut h</code>, and it may write through what it finds there. One it finds in a struct it was
+lent as shared, or inside a mutex, or one you kept a copy of, belongs to the thread that made it, and using
+it faults while that thread runs. To give a thread exclusive access to
+something, pass the reference to <code>spawn</code>, alone or in a container you hand over, or send it through a channel.</p>
 <figure class="code"><div class="code-head"><span class="code-title">One exclusive reference, one thread</span><span class="badge bad">rejected: diag.aliasing-conflict</span></div><pre><code><span class="k">fn</span> bump(<span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">exclusive</span>&gt; a)
 {
     *a += <span class="n">1</span>;
@@ -8254,7 +8264,7 @@ reference</a>, which gives its declaration, its documentation and examples.</p>
 <thead><tr><th>Kind</th><th>Items</th></tr></thead>
 <tbody>
 <tr><td>Types</td><td><code class="priv">Abort</code>, <code class="priv">CertRequest</code>, <code class="priv">ClassicalKey</code>, <code class="priv">ClientHello</code>, <a href="#stdref-std-tls-ClientIdentity"><code>ClientIdentity</code></a>, <code class="priv">Established</code>, <code class="priv">Exchange</code>, <code class="priv">GroupChoice</code>, <code class="priv">Handshake</code>, <code class="priv">Inner</code>, <code class="priv">KeyShare</code>, <code class="priv">PeerChain</code>, <code class="priv">Record</code>, <code class="priv">RecordKeys</code>, <code class="priv">ServerHello</code>, <a href="#stdref-std-tls-TlsConfig"><code>TlsConfig</code></a>, <a href="#stdref-std-tls-TlsError"><code>TlsError</code></a>, <a href="#stdref-std-tls-TlsGroup"><code>TlsGroup</code></a>, <a href="#stdref-std-tls-TlsInfo"><code>TlsInfo</code></a>, <a href="#stdref-std-tls-TlsStream"><code>TlsStream</code></a>, <a href="#stdref-std-tls-TlsSuite"><code>TlsSuite</code></a>, <code class="priv">Wire</code></td></tr>
-<tr><td>Functions</td><td><code class="priv">cert_alert</code>, <code class="priv">certificate_list</code>, <code class="priv">certificate_message</code>, <code class="priv">certificate_message_size</code>, <code class="priv">certificate_request_parse</code>, <code class="priv">certificate_verify_check</code>, <code class="priv">certificate_verify_message</code>, <code class="priv">classical_key</code>, <code class="priv">classical_len</code>, <code class="priv">classical_schemes</code>, <code class="priv">classical_secret</code>, <code class="priv">client_auth_flight</code>, <code class="priv">client_handshake</code>, <code class="priv">client_hello</code>, <code class="priv">client_hello_parse</code>, <code class="priv">client_over</code>, <code class="priv">code_list</code>, <code class="priv">config_with</code>, <code class="priv">derive_secret</code>, <code class="priv">finished_data</code>, <code class="priv">fresh_transcript</code>, <code class="priv">group_classical</code>, <code class="priv">group_code</code>, <code class="priv">group_codes</code>, <code class="priv">group_from_code</code>, <code class="priv">group_implemented</code>, <code class="priv">group_is_pq</code>, <code class="priv">group_kem</code>, <code class="priv">handshake_record</code>, <code class="priv">has_code</code>, <code class="priv">has_duplicate</code>, <code class="priv">hash_index</code>, <code class="priv">implemented_groups</code>, <code class="priv">joined</code>, <code class="priv">kem_params</code>, <code class="priv">kept</code>, <code class="priv">key_fits</code>, <code class="priv">key_signs</code>, <code class="priv">keys_from</code>, <code class="priv">leaf_verifies</code>, <code class="priv">message_len</code>, <code class="priv">next_message</code>, <code class="priv">open_record</code>, <code class="priv">pending_alert</code>, <code class="priv">pick_scheme</code>, <code class="priv">push_extension</code>, <code class="priv">push_u24</code>, <code class="priv">read_bounded</code>, <code class="priv">read_client_hello</code>, <code class="priv">read_finished</code>, <code class="priv">read_record</code>, <code class="priv">read_record_kept</code>, <code class="priv">record_nonce</code>, <code class="priv">same_codes</code>, <code class="priv">same_session</code>, <code class="priv">scheme_code</code>, <code class="priv">scheme_codes</code>, <code class="priv">scheme_from_code</code>, <code class="priv">seal_record</code>, <code class="priv">select_group</code>, <code class="priv">send_alert</code>, <code class="priv">send_finished</code>, <code class="priv">send_handshake</code>, <code class="priv">send_hello</code>, <code class="priv">send_plain</code>, <code class="priv">server_client_auth</code>, <code class="priv">server_exchange</code>, <code class="priv">server_handshake</code>, <code class="priv">server_hello</code>, <code class="priv">server_hello_bytes</code>, <code class="priv">server_over</code>, <code class="priv">server_request</code>, <code class="priv">shares_consistent</code>, <code class="priv">sign_with</code>, <code class="priv">stop</code>, <code class="priv">stream_of</code>, <code class="priv">suite_code</code>, <code class="priv">suite_codes</code>, <code class="priv">suite_from_code</code>, <code class="priv">suite_hash</code>, <code class="priv">suite_key_len</code>, <code class="priv">transcript_add</code>, <code class="priv">transcript_hash</code>, <code class="priv">u16_list</code>, <code class="priv">verify_content</code>, <code class="priv">wire_arm</code>, <code class="priv">write_all</code></td></tr>
+<tr><td>Functions</td><td><code class="priv">cert_alert</code>, <code class="priv">certificate_list</code>, <code class="priv">certificate_message</code>, <code class="priv">certificate_message_size</code>, <code class="priv">certificate_request_parse</code>, <code class="priv">certificate_verify_check</code>, <code class="priv">certificate_verify_message</code>, <code class="priv">classical_key</code>, <code class="priv">classical_len</code>, <code class="priv">classical_schemes</code>, <code class="priv">classical_secret</code>, <code class="priv">client_auth_flight</code>, <code class="priv">client_handshake</code>, <code class="priv">client_hello</code>, <code class="priv">client_hello_parse</code>, <code class="priv">client_over</code>, <code class="priv">code_list</code>, <code class="priv">config_with</code>, <code class="priv">derive_secret</code>, <code class="priv">finished_data</code>, <code class="priv">fresh_transcript</code>, <code class="priv">group_classical</code>, <code class="priv">group_code</code>, <code class="priv">group_codes</code>, <code class="priv">group_from_code</code>, <code class="priv">group_implemented</code>, <code class="priv">group_is_pq</code>, <code class="priv">group_kem</code>, <code class="priv">handshake_record</code>, <code class="priv">has_code</code>, <code class="priv">has_duplicate</code>, <code class="priv">hash_index</code>, <code class="priv">implemented_groups</code>, <code class="priv">joined</code>, <code class="priv">kem_params</code>, <code class="priv">kept</code>, <code class="priv">key_fits</code>, <code class="priv">key_signs</code>, <code class="priv">keys_from</code>, <code class="priv">leaf_verifies</code>, <code class="priv">let_alert_arrive</code>, <code class="priv">message_len</code>, <code class="priv">next_message</code>, <code class="priv">open_record</code>, <code class="priv">pending_alert</code>, <code class="priv">pick_scheme</code>, <code class="priv">push_extension</code>, <code class="priv">push_u24</code>, <code class="priv">read_bounded</code>, <code class="priv">read_client_hello</code>, <code class="priv">read_finished</code>, <code class="priv">read_record</code>, <code class="priv">read_record_kept</code>, <code class="priv">record_nonce</code>, <code class="priv">same_codes</code>, <code class="priv">same_session</code>, <code class="priv">scheme_code</code>, <code class="priv">scheme_codes</code>, <code class="priv">scheme_from_code</code>, <code class="priv">seal_record</code>, <code class="priv">select_group</code>, <code class="priv">send_alert</code>, <code class="priv">send_finished</code>, <code class="priv">send_handshake</code>, <code class="priv">send_hello</code>, <code class="priv">send_plain</code>, <code class="priv">server_client_auth</code>, <code class="priv">server_exchange</code>, <code class="priv">server_handshake</code>, <code class="priv">server_hello</code>, <code class="priv">server_hello_bytes</code>, <code class="priv">server_over</code>, <code class="priv">server_request</code>, <code class="priv">shares_consistent</code>, <code class="priv">sign_with</code>, <code class="priv">stop</code>, <code class="priv">stream_of</code>, <code class="priv">suite_code</code>, <code class="priv">suite_codes</code>, <code class="priv">suite_from_code</code>, <code class="priv">suite_hash</code>, <code class="priv">suite_key_len</code>, <code class="priv">transcript_add</code>, <code class="priv">transcript_hash</code>, <code class="priv">u16_list</code>, <code class="priv">verify_content</code>, <code class="priv">wire_arm</code>, <code class="priv">write_all</code></td></tr>
 <tr><td><code>TlsError::</code></td><td><a href="#stdref-std-tls-TlsError-text"><code>text</code></a></td></tr>
 <tr><td><code>RecordKeys::</code></td><td><code class="priv">drop</code></td></tr>
 <tr><td><code>TlsConfig::</code></td><td><a href="#stdref-std-tls-TlsConfig-cnsa1"><code>cnsa1</code></a>, <a href="#stdref-std-tls-TlsConfig-cnsa2"><code>cnsa2</code></a>, <a href="#stdref-std-tls-TlsConfig-ism"><code>ism</code></a>, <a href="#stdref-std-tls-TlsConfig-standard"><code>standard</code></a>, <code class="priv">usable</code></td></tr>
@@ -8649,7 +8659,7 @@ hello
 <figure class="code"><div class="code-head"><span class="code-title">str_byte is bounds-checked</span><span class="badge bad">rejected: diag.index-out-of-bounds</span></div><pre><code><span class="k">fn</span> main()
 {
     <span class="t">str</span> s = <span class="s">&quot;hi&quot;</span>;
-    <span class="t">u8</span> b = <span class="p">str_byte</span>(s, <span class="n">2</span>);            <span class="c">// <span class="bad">✗</span> <span class="dg">diag.index-out-of-bounds</span> (static): a literal index, refuted ahead of time</span>
+    <span class="t">u8</span> b = <span class="p">str_byte</span>(s, <span class="n">2</span>);            <span class="c">// <span class="bad">✗</span> <span class="dg">diag.index-out-of-bounds</span> (dynamic): two bytes, 0 and 1</span>
 }</code></pre></figure>
 <p>A byte literal <code>b&quot;…&quot;</code> is different: it is an <code>array&lt;u8, N&gt;</code>, exactly the array you
 would have written by hand, and admits <code>\xNN</code> for any byte value (and only ASCII characters
@@ -8915,6 +8925,7 @@ the <code>Vec</code> is destroyed.</p>
     <span class="p">Vec</span>&lt;<span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">exclusive</span>&gt;&gt; writers = <span class="p">Vec</span>::new();
     <span class="p">Vec</span>::push(&amp;<span class="k">mut</span> writers, &amp;<span class="k">mut</span> x);
     x = <span class="n">5</span>;                            <span class="c">// <span class="bad">✗</span> <span class="dg">diag.aliasing-conflict</span>: the Vec still holds &amp;mut x</span>
+    *writers[<span class="n">0</span>] = <span class="n">7</span>;                  <span class="c">//   and is used again here</span>
 }</code></pre></figure>
 <div class="callout tip"><div class="callout-title">Tip</div><code>Vec::push</code> is written in CobaltC: a <code>resource struct</code> with a <code>rawptr&lt;T&gt;</code>, an
 <code>unsafe</code> write of the new element at <code>ptr + len</code>, and a private <code>grow</code> that calls <code>allocate</code>,
@@ -10239,7 +10250,9 @@ Ctrl-C twice always stops a program.</p>
 <p>To end the program from anywhere, <code>exit(status)</code> (D-0150): the calling thread's scopes and
 frames are unwound and every destructor runs, as they do when a fault ends the program, standard
 output is flushed, and the process ends with <code>status</code>, with no diagnostic. Other threads take no
-further steps. <code>exit</code> has type <code>never</code>, so it can stand in for any value: <code>None : exit(2)</code> in a
+further steps, and a value that may be lent to one of them is left as it is, its destructor not run:
+the thread may have stopped half-way through changing it. If that destructor matters (a file with
+unwritten text, say), end the thread first: <code>join</code> it, or <code>cancel</code> it. <code>exit</code> has type <code>never</code>, so it can stand in for any value: <code>None : exit(2)</code> in a
 <code>match</code> arm, or <code>exit(1)</code> as a statement after an error message. Returning from <code>main</code> is still the
 ordinary way to end; <code>exit</code> is for the place that knows the program is over and is not <code>main</code>.
 A helper that prints a message and ends the program declares its result <code>: never</code> (D-0340):
@@ -12279,13 +12292,13 @@ about the same, and <code>cobc --report-tracking</code> says whether yours is on
 one of them before it runs, is <em>decided</em>, and <code>cobc</code> builds it with no tracking at all: no
 record of references, nothing retired at the end of a statement (D-0284). The outcome is the one
 the tracked build gives. A program stops being decided as soon as one function leaves a conflict to
-the run: a reference whose origin the compiler cannot follow, an overlap that depends on values, a
-<code>Vec</code> of views or a struct holding a reference that leaves the function that made it (passed on,
-returned holding what is not a parameter's, stored where a parameter reaches), a thread whose
-handle leaves the frame that lent it something. <code>cobc</code> says so in one line when it builds such a
-program ("note: the program keeps a record of references as it runs", with the function, the line and
-the reason), and <code>cobc -v</code>
-says which either way: "lowered pathless", or "kept paths" with the file and line of the first such conflict.
+the run: an overlap that depends on values, a reference sent through a channel or kept behind a mutex, a
+reference to a local stored where a parameter reaches, a thread whose handle leaves the frame that lent
+it something, a value holding references put into raw storage. A <code>Vec</code> of views or a struct
+holding references may be passed on, returned and filled by a callee, and the program stays decided.
+<code>cobc</code> warns when it builds a program that is not ("warning: the program is not decided: it keeps a record
+of references as it runs and can run many times slower", with the function, the line and the reason; under
+<code>--run</code>, only on a terminal), <code>cobc --decided</code> refuses to build it, and <code>cobc -v</code> says which either way: "lowered pathless", or "kept paths" with the file and line of the first such conflict.
 A decided program is lowered knowing it, and <code>-v</code> says "lowered pathless and decided": a view, or any
 value that only holds references, is then plain data with no runtime record at all (D-0285). A value
 passed to a function or returned from one goes as its bytes, with no runtime record of its own
@@ -12315,7 +12328,8 @@ compiler marks such parameters and checks each caller's argument instead, which 
 a named function, such a parameter of the caller's own, or a closure written at the call that holds no
 exclusive reference and writes nothing it captures without <code>move</code>. A function that assigns such a
 parameter, borrows it <code>mut</code> or swaps it anywhere in its body runs something no caller gave, so there
-the parameter is like any other <code>fn</code> value. A handle passed around while it
+the parameter is like any other <code>fn</code> value. A <code>move</code> closure may keep a handle while the closure
+stays in the frame (D-0356, decision 107). A handle returned or stored through a reference while it
 lends, a <code>Vec</code> of handles given to another function, or a thread that runs any other <code>fn</code> value (one
 read from a field or a local, or a closure that writes what it captures) leaves the program to the
 run. Two ranges of one slice lent at once are told apart when their bounds are literals, or
@@ -12331,9 +12345,10 @@ used one after the other;
 <code>--report-tracking</code> names such an access ("an access to <code>s</code> that only values decide").</p>
 <p>A local that keeps references in data, such as the <code>Vec&lt;StringView&gt;</code> that <code>StringView::split</code> gives or
 a struct of views built and read in one function, is checked the same way (D-0290): it holds what
-was stored into it, and a view read out of it holds that, so writing the text while the <code>Vec</code> still
-lives is refused, or left to the run when the <code>Vec</code> may hold nothing. A <code>Vec</code> holds what it keeps
-until its scope ends; a struct that owns nothing, until its last use. A <code>Vec</code> of lock guards
+was stored into it, and a view read out of it holds that, so writing the text while the <code>Vec</code>
+is still to be used is refused, or left to the run when the <code>Vec</code> may hold nothing. A <code>Vec</code> whose end
+only frees memory, and a struct that owns nothing, hold what they keep until their last use; a holder
+whose end runs a destructor or unlocks, until its scope ends. A <code>Vec</code> of lock guards
 (<code>Vec&lt;guard&lt;T&gt;&gt;</code>, <code>T</code> keeping no reference) is such a local too: each guard pushed into it holds the
 shared borrow of the mutex it locked, so moving a mutex, or growing the <code>Vec</code> that holds the mutexes,
 while the guards' <code>Vec</code> lives is refused, and a reference reached through one of its guards borrows
@@ -12343,17 +12358,17 @@ given shared gives itself and every reference the callee could form into a part 
 &amp;v[0]</code> given <code>&amp;v</code>). One given exclusively, such as the output in <code>inflate_codes(&amp;mut reader, out, …)</code>
 beside a reader that keeps a slice, gives its parts only when the callee's body may store one there.
 The compiler keeps a summary of what each function stores, including through the functions it
-calls (<code>spec/14</code> §6, frame-held aggregates). A callee that stores nothing from the output adds
+calls (<code>spec/14</code> §6, <em>Calls</em>). A callee that stores nothing from the output adds
 nothing to the reader, so clearing the output afterwards is still decided. When a callee does store
 a part (<code>*slot = &amp;v[0]</code> given <code>&amp;mut v</code>), the caller is refused or left to the run when it changes <code>v</code>
 while <code>slot</code> is still used. The run then faults as it does with <code>--all-checks</code>.</p>
 <p>The same holds for a handle wrapped in the value a binding takes (<code>Option&lt;handle&lt;T&gt;&gt; h = if (go) {
 Some(spawn(…)) } else { None }</code>), for a reference <code>call(…)?</code> gives, and for a slice lent whole to a
 thread, such as the parts <code>slice_parts</code> gives (D-0291): each holds what it was formed from, and the
-compiler checks the frame's accesses against it. When a reference or slice binding ends while a
-thread or a closure still holds it, what they hold passes to what the binding referred to, so a
-write to it after the loop that lent it is still checked. A copy of a lent slice, an element of
-one, and a reborrow of one are left to the run while the lend lasts.</p>
+compiler checks the frame's accesses against it. A reference or slice binding may end while a
+thread or a closure still holds a copy of it. The copy keeps the loan, so a write to what the binding
+referred to, after the loop that lent it, is still checked. A copy of a lent slice, an element of
+one and a reborrow of one are followed too.</p>
 <p>A program that is not decided no longer pays for every reference (D-0292). A function the
 compiler decided forms its references with no record at all, in any program: <code>&amp;x</code>, <code>&amp;s.f</code>, <code>&amp;*p</code> cost a
 check against the references the run does record on that value, which is nothing when there are none,
@@ -12384,9 +12399,20 @@ what the compiler proved before it left checks out. <code>spec/ASSURANCE.md</cod
 <p>The part of the compiler that decides is named Injunoo (D-0356). It follows every reference a
 function makes (where it was borrowed, which values hold it at each point, where it is last used) and judges
 each access against the references live there: a certain conflict is refused, and one that only values
-could settle leaves the function to the run, with the reason in <code>--report-tracking</code>'s line starting
-<code>Injunoo:</code>. Before a function counts as decided, what Injunoo found for it is read once more, point by
-point, by a separate check; a function that does not pass it is left to the run.</p>
+could settle, or a reference it cannot follow, leaves the function to the run. Before a function counts as
+decided, what Injunoo found for it is checked against its rules by a separate part of the compiler; a function that does not pass is left to the run.</p>
+<p>The warning and <code>--report-tracking</code> give the reason a function was left, and the place. "An element of
+<code>v</code> that only values decide" says that two indices may be equal. <code>Injunoo: perhaps:</code> before a sentence
+says that only values decide: for "<code>v[j]</code> is written at 8:5 while <code>first</code> may still refer to it (borrowed at
+7:30)", the reference made at line 7, column 30 may still be used when line 8 writes what it may refer to. Go to the two places and ask whether the reference is needed after the second. Usually it is
+not: copy a small value out (<code>i64 first = v[i];</code> for <code>&amp;v[i]</code>), or take the reference after the write. Where two
+parts of one slice never meet, take them with <code>slice_parts</code>, which the compiler can tell apart. Where
+references go through a channel or stay behind a mutex, send or keep owned values (<code>String</code> for <code>StringView</code>).
+Only the first reason is given, so ask again after each repair.</p>
+<p>Build a program whose speed matters with <code>--decided</code>. One line in a function that is seldom
+called can take the decision from the whole program, and the option turns that into an error on the day the
+line is written. Leave it off while a program is being shaped: one that is not decided is as safe, and gives
+the same results.</p>
 <p>The other direction is <code>cobc --all-checks prog.cb</code>: it compiles the program with every proof about a function's reference parameters switched off, so every access through a parameter is checked where it is made. It is slower, and it exists for comparison: a program must behave the same both ways, and the project's test battery runs its whole file suite under it (D-0209).</p>
 <h3 id="perf-parts">Loop over a splitter's call</h3>
 <p>A <code>Vec</code> of views is still made: an allocation, and a view stored for each part. The
@@ -20568,9 +20594,10 @@ with an overflow test and writes the field. What is left of the runtime in this 
 start-up text, <code>cb_at</code>'s store before a call that may fault, the overflow test's <code>cb_fault</code>, and
 <code>cb_write_out</code> under <code>printf</code>. The executable is much smaller than in the bootstrap form, because
 that form links the object and path machinery it calls.</p>
-<p>A program the static pass does not decide keeps its paths, but only where they are needed.
-This one stores a reference to a local through a parameter, so the local's end leaves a dead
-reference behind, which only the run can find:</p>
+<p>A program the static pass does not decide keeps its paths, but only where they are needed, and its
+build prints a warning that says so (<code>--decided</code> makes it an error).
+This one stores a reference to a local through a parameter on one path of two. Where it does, the
+local's end leaves a dead reference behind, and only the run knows whether it did:</p>
 <figure class="code"><div class="code-head"><span class="code-title">stash.cb</span><span class="badge bad">rejected: diag.stale-binding</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">struct</span> Holder
@@ -20578,23 +20605,26 @@ reference behind, which only the run can find:</p>
     <span class="t">ref</span>&lt;<span class="t">i32</span>, <span class="t">shared</span>&gt; r;
 }
 
-<span class="k">fn</span> stash(<span class="t">ref</span>&lt;Holder, <span class="t">exclusive</span>&gt; h)
+<span class="k">fn</span> stash(<span class="t">ref</span>&lt;Holder, <span class="t">exclusive</span>&gt; h, <span class="t">bool</span> keep)
 {
     <span class="t">i32</span> local = <span class="n">5</span>;
-    h.r = &amp;local;
+    <span class="k">if</span> (keep)
+    {
+        h.r = &amp;local;
+    }
 }
 
 <span class="k">fn</span> main()
 {
     <span class="t">i32</span> outer = <span class="n">0</span>;
     <span class="k">auto</span> held = Holder { .r = &amp;outer };
-    stash(&amp;<span class="k">mut</span> held);
+    stash(&amp;<span class="k">mut</span> held, <span class="k">true</span>);
     <span class="p">printf</span>(<span class="s">&quot;%v\n&quot;</span>, *held.r);          <span class="c">// <span class="bad">✗</span> <span class="dg">diag.stale-binding</span> (dynamic)</span>
 }</code></pre></figure>
-<p><code>cobc -v</code> says why the record is kept: "kept paths: <code>stash</code>, stash.cb:11: a reference is
-stored where this frame does not hold it (D-0290); lowered with holders (D-0292)". The function
+<p><code>cobc -v</code> says why the record is kept: "kept paths: <code>stash</code>, Injunoo: perhaps: <code>local</code> ends at 15:1
+while <code>h</code> may still refer to it (borrowed at 13:15); lowered with holders (D-0292)". The function
 that left the conflict, and the statement of <code>main</code> that reads the reference back:</p>
-<figure class="code"><div class="code-head"><span class="code-title">cobc --keep-c --no-line-directives stash.cb</span></div><pre><code>static void f_stash(cb_ref p_h)
+<figure class="code"><div class="code-head"><span class="code-title">cobc --keep-c --no-line-directives stash.cb</span></div><pre><code>static void f_stash(cb_ref p_h, uint8_t p_keep)
 {
     cb_frame_push_rec();
     void *l_p_h = p_h.p;
@@ -20606,33 +20636,36 @@ that left the conflict, and the statement of <code>main</code> that reads the re
     uint64_t o2 = cb_new(&amp;l_local_1, 3400004773u, 0u, 10u);
     uint64_t root3 = cb_bind(o2);
     cb_stmt_pop();
-    cb_at(0u, 11u);
-    cb_stmt_push_at(0u, 11u);
-    uint64_t tk4 = p_h.tok;
-    uint64_t tok5 = cb_borrow(root3, NULL, 0, CB_SHARED, 0u, 11u);
-    cb_ref r6 = ((cb_ref){ (void *)&amp;(l_local_1), tok5 });
-    cb_write(tk4, (cb_proj[]){ { CB_FIELD, 0u } }, 1, 0u, 0u, 11u);
-    (*(struct s_Holder *)l_p_h).r = (r6).p;
-    cb_hold_ref(&amp;(*(struct s_Holder *)l_p_h).r, (r6).tok, (r6).p, 3400004773u, CB_SHARED, CB_NOLOC, 0);
-    cb_stmt_pop();
+    if (p_keep) {
+        cb_at(0u, 13u);
+        cb_stmt_push_at(0u, 13u);
+        uint64_t tok6 = cb_borrow(root3, NULL, 0, CB_SHARED, 0u, 13u);
+        cb_ref r7 = ((cb_ref){ (void *)&amp;(l_local_1), tok6 });
+        cb_write(((uint64_t)(p_h.tok)), (cb_proj[]){ { CB_FIELD, 0u } }, 1, 0u, 0u, 13u);
+        (*(struct s_Holder *)l_p_h).r = (r7).p;
+        cb_hold_ref(&amp;(*(struct s_Holder *)l_p_h).r, (r7).tok, (r7).p, 3400004773u, CB_SHARED, CB_NOLOC, 0);
+        cb_stmt_pop();
+    }
+    (void)((cb_unit){});
+    cb_at(0u, 15u);
     cb_frame_pop();
     return;
 }
 
-    /* in f_main, line 19 */
-    cb_read(root10, (cb_proj[]){ { CB_FIELD, 0u } }, 1, 0u, 19u);
-    cb_ref r14 = ((cb_ref){ l_held_4.r, cb_load_ref(&amp;l_held_4.r) });
-    cb_read(r14.tok, NULL, 0, 0u, 19u);
-    int32_t t15 = (*(int32_t *)r14.p);
+    /* in f_main, line 22 */
+    cb_read(root10, (cb_proj[]){ { CB_FIELD, 0u } }, 1, 0u, 22u);
+    cb_ref r15 = ((cb_ref){ l_held_4.r, cb_load_ref(&amp;l_held_4.r) });
+    cb_read(r15.tok, NULL, 0, 0u, 22u);
+    int32_t t16 = (*(int32_t *)r15.p);
 </code></pre></figure>
 <p><code>cb_hold_ref</code> records that the cell <code>held.r</code> now holds the path to <code>local</code>. <code>cb_frame_pop</code>
 ends <code>local</code>, and with it every path to it: the path is marked invalid, and the token in the cell
 stays. Back in <code>main</code>, <code>cb_load_ref</code> finds that token, and <code>cb_read</code> finds its path invalid and
 calls <code>cb_fault</code>. The address in the cell is never followed:</p>
 <figure class="code"><div class="code-head"><span class="code-title">standard error; exit status 1</span></div><pre><code>fault[diag.stale-binding]: this value is no longer valid
-  --&gt; stash.cb:19:5
+  --&gt; stash.cb:22:5
    |
-19 |     printf(&quot;%v\n&quot;, *held.r);          // ✗ diag.stale-binding (dynamic)
+22 |     printf(&quot;%v\n&quot;, *held.r);          // ✗ diag.stale-binding (dynamic)
    |     ^^^^^^
    = repair: use the current holder after a move, or give the binding a new value first (`x = e`, `spec/11` `[Assign-Reestablish]`); do not keep a reference past its referent&#x27;s or its holder&#x27;s scope; re-index after a `Vec` reallocation
 </code></pre></figure>
@@ -20667,7 +20700,8 @@ compiler then deletes the calls and whatever was computed only for them.</p>
 <p>A function with reference parameters is sometimes written twice, when whether its checks
 are needed depends on its arguments: <code>f__dir</code>, the direct body, with no check on its parameters, and
 <code>f__chk</code>, the checked one. A small dispatcher chooses: the direct body when the program has one
-thread, or the tokens are <code>0</code>, or <code>cb_direct_ok</code> vouches for the paths (valid, and over fresh storage). <code>cb_paths_disjoint</code>, <code>cb_paths_arrive</code> and <code>cb_frozen_ok</code> are the same kind of
+thread, or the tokens are <code>0</code>, or <code>cb_direct_ok</code> vouches for the paths (valid, over fresh storage, and not to another thread's local that did not
+come with this thread's <code>spawn</code>). <code>cb_paths_disjoint</code>, <code>cb_paths_arrive</code> and <code>cb_frozen_ok</code> are the same kind of
 question for other shapes of parameter. In a decided program, whose tokens are all <code>0</code>, the
 program's own functions have only the direct body, and <code>f</code> is a forward to it inlined at each call;
 there, too, a function's <code>__raw</code> form (its result bound with no object) that comes out as the plain
@@ -20745,7 +20779,7 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>cb_stmt_push</code>, <code>cb_stmt_push_at</code></td><td>a statement that makes temporaries or paths begins</td><td>[Stmt-Enter]: a scope for them</td></tr>
 <tr><td><code>cb_stmt_pop</code></td><td>the statement ends</td><td>[Stmt-Exit]: ends the scope's temporaries and the paths nothing took</td></tr>
 <tr><td><code>cb_frame_here</code></td><td>a binding that may be given a new value after a move</td><td>the current frame's id, kept for <code>cb_rebind</code></td></tr>
-<tr><td><code>cb_ret_push</code>, <code>cb_ret_pop</code>, <code>struct cb_retnote</code></td><td>a function returning a value that owns, before its frame's exit destructors run, and when the return completes</td><td>the value being returned noted on the thread's unwind table, so that a destructor's fault at the frame's exit destroys it too, once; the pop ends nothing</td></tr>
+<tr><td><code>cb_ret_push</code>, <code>cb_ret_push_obj</code>, <code>cb_ret_pop</code>, <code>struct cb_retnote</code></td><td>a function returning a value that owns, before its frame's exit destructors run, and when the return completes</td><td>the value being returned noted on the thread's unwind table, so that a destructor's fault at the frame's exit destroys it too, once; the pop ends nothing</td></tr>
 <tr><td><code>cb_scratch_push</code>, <code>cb_scratch_pop</code>, <code>struct cb_scratch</code></td><td>a native body that holds a scratch buffer of elements across a point that can fault</td><td>the buffer noted on the thread's unwind table (a fault frees it and destroys the elements it holds); the pop frees nothing</td></tr>
 <tr><td><code>cb_frame_hold</code>, <code>cb_frame_unhold</code></td><td>a reference local that has no object of its own is bound, or ends early at its last use</td><td>the frame holds the path until [Block-Exit], or stops holding it ([Ref-Binding-Last-Use])</td></tr>
 <tr><td><code>cb_own_stale</code></td><td>a write of a field whose views its own holder keeps, where the views are replaced before any is read</td><td>the next exclusive access to the object makes the shared views held of it stale where it would conflict with them, for [Write]'s test; reading a stale view is <code>diag.stale-binding</code></td></tr>
@@ -20788,7 +20822,7 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>cb_valid</code></td><td><code>swap</code> of two places</td><td>[Swap-Places]: valid, with no conflict check</td></tr>
 <tr><td><code>cb_vouched</code>, <code>cb_read_i</code>, <code>cb_write_i</code>, <code>cb_borrow_i</code>, <code>cb_borrow_unstamped_i</code>, <code>cb_borrow_check_i</code>, <code>cb_borrow_unminted_i</code>, <code>cb_borrow_range_unminted_i</code> (all inline)</td><td>every use of the entries above, which are macros over these</td><td>the token's kind tested in line; the runtime is called only for a recorded path, a marked owner, or under <code>COBALTC_RECORD</code></td></tr>
 <tr><td><code>cb_write_pathless</code> (inline)</td><td><code>cb_write</code> in a pathless program</td><td>the live-resource test alone</td></tr>
-<tr><td><code>cb_direct_ok</code>, <code>cb_paths_disjoint</code>, <code>cb_paths_arrive</code>, <code>cb_frozen_ok</code>, <code>cb_peek_datum_tok</code></td><td>a dispatcher choosing between a function's direct and checked bodies</td><td>whether the arguments' paths are valid, pairwise disjoint and free of conflict as they arrive, so that the direct body may run; <code>cb_peek_datum_tok</code> reads the token of a value in flight without taking it</td></tr>
+<tr><td><code>cb_direct_ok</code>, <code>cb_ref_stands</code>, <code>cb_paths_disjoint</code>, <code>cb_paths_arrive</code>, <code>cb_frozen_ok</code>, <code>cb_peek_datum_tok</code></td><td>a dispatcher choosing between a function's direct and checked bodies</td><td>whether the arguments' paths are valid, pairwise disjoint and free of conflict as they arrive, so that the direct body may run; <code>cb_ref_stands</code>: whether no other running thread may end what a reference refers to (another thread's local that this thread's <code>spawn</code> was not lent, or cells its container may release); <code>cb_peek_datum_tok</code> reads the token of a value in flight without taking it</td></tr>
 </tbody>
 </table>
 <h4>References kept in memory</h4>
@@ -20801,6 +20835,8 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>cb_load_ref</code></td><td>a reference is read out of a cell</td><td>the token the cell's slot holds</td></tr>
 <tr><td><code>cb_copy_datum</code></td><td>a value that holds references is copied</td><td>copies each slot's hold with the bytes</td></tr>
 <tr><td><code>cb_lend</code>, <code>cb_lend_fn</code></td><td><code>spawn</code> with reference arguments, or a closure with reference captures</td><td>[Thread-Lend]: every exclusive path in the argument block is lent to the thread that receives it</td></tr>
+<tr><td><code>cb_spawn_lends</code>, <code>cb_obj_lent</code></td><td><code>spawn</code> in a program that lends to threads, and a local with an object that may be lent to one</td><td>[Terminate-Exit]: the thread, or the object, is marked, so that the unwind that ends the program leaves what a stopped thread may be half-way through changing</td></tr>
+<tr><td><code>cb_lend_kept</code></td><td><code>spawn</code> or <code>Channel::send</code> with a value that can keep an exclusive reference in storage it owns (<code>Vec&lt;slice&lt;T, exclusive&gt;&gt;</code>)</td><td>[Thread-Lend]: the exclusive paths only such storage holds go with it: the first thread to use one takes it over</td></tr>
 </tbody>
 </table>
 <h4>Across a call</h4>
