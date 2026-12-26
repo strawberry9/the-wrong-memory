@@ -166,7 +166,7 @@ figure.code pre { margin: 0; padding: 12px 16px; overflow-x: auto; font-size: 0.
 <aside class="sidebar">
 <div class="brand">Cobalt<span>C</span></div>
 <div class="sub">Language guide &amp; reference</div>
-<div class="sub">Specification edition 2026.122501</div>
+<div class="sub">Specification edition 2026.122601</div>
 <ol>
 <li><a href="#preface">Preface</a></li>
 <li class="group">Start here</li>
@@ -340,7 +340,7 @@ are disjoint, and the underlying storage remains owned by <code>values</code>.
 
 </section>
 
-<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.122501</strong>.</p>
+<p class="edition">This guide describes the CobaltC specification, edition <strong>2026.122601</strong>.</p>
 <section id="intro">
 <h2>Introduction</h2>
 <p class="blurb">Why CobaltC exists, what it promises, and which features were chosen to keep those promises.</p>
@@ -4671,7 +4671,12 @@ object lives, so the captured variables are subject to the usual aliasing rules 
 of scope: a closure that writes <code>total</code> blocks every other use of <code>total</code> while it exists. Put such
 closures in a block, or use <code>move</code>. Calling a closure borrows it shared for the call: its writes go
 through the captures, which are checked as any reference is, so a closure that writes a capture
-cannot be called through a shared reference to it.</p>
+cannot be called through a shared reference to it. A shared reference is read-only all the way down,
+and that reaches a closure too: one that writes a variable it captured by reference may be called
+only where its owner is held exclusively. Called through a <code>ref&lt;Holder, shared&gt;</code> to the struct that
+holds it, such a closure stops the run with <code>diag.borrow-exceeds-source</code> (a <code>fn</code> type does not show
+what the closure captured, so this is found when the call is made); pass the holder as
+<code>ref&lt;Holder, exclusive&gt;</code>.</p>
 <p>A <code>move</code> closure that changes a value it captured changes the closure itself, so a call
 borrows it exclusively. Such a counter is called from its own binding; called while a shared
 reference to it lives, the call is <code>diag.aliasing-conflict</code> (reported before the program runs
@@ -6651,7 +6656,9 @@ serialises access.</p>
 statement it is written in, since the guard is a temporary; a reference through a bound guard lasts
 until <code>drop(g)</code> or the guard's block. A reference kept longer would reach the value while another
 thread holds the lock, and is refused (<code>diag.destroy-while-aliased</code>): bind the guard for as long as the
-reference is needed, or copy what you need out.</p>
+reference is needed, or copy what you need out. Where the text cannot tell (a function gave the
+reference back, and it may be to an element of the locked <code>Vec</code> or to something else), the program
+stops at the guard's end with the same diagnostic if the reference is still held there.</p>
 <figure class="code"><div class="code-head"><span class="code-title">A reference outliving its guard</span><span class="badge bad">rejected: diag.destroy-while-aliased</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> main()
@@ -7320,7 +7327,10 @@ replay command repeats <code>--unittest</code> (and its filter) when the tests w
 released, a call outside the program -- and now and then between two of the program's checks, which
 is where a program whose checks all pass can end differently. A thread that is asleep or in a socket
 or input call leaves the schedule until the call returns, so a program that talks to the network explores only
-the orders around those calls.</p>
+the orders around those calls. A call to C (<code>unsafe extern fn</code>) is not explored inside: a short one keeps
+the turn, and one still running some tens of milliseconds later (a <code>read</code> of a pipe another thread of the
+program is to write, say) leaves the schedule as a socket call does, so the other threads go on and the call
+can return; from there the order is no longer the seed's alone, and a replay of that seed may differ.</p>
 <figure class="code"><div class="code-head"><span class="code-title">counter.cb: a lost update, in some orders</span></div><pre><code><span class="k">import</span> std;
 
 <span class="k">fn</span> bump(<span class="t">ref</span>&lt;<span class="t">mutex</span>&lt;<span class="t">i64</span>&gt;, <span class="t">shared</span>&gt; m)
@@ -20245,7 +20255,7 @@ rule is applied statically where the checker can see the problem and dynamically
 <tr><td><code>diag.result-source-invalid</code></td><td>static</td><td>a <code>from</code> clause naming something other than a reference parameter, or one twice, or on a result holding no reference</td><td>name once each reference parameter the result may come from, or drop the clause</td></tr>
 <tr><td><code>diag.result-source-kept</code></td><td>static</td><td>a reference parameter the <code>from</code> clause does not name, kept rather than probed</td><td>only compare, measure or search it; or name it in the clause</td></tr>
 <tr><td><code>diag.aliasing-conflict</code></td><td>both</td><td>a read or write while a conflicting reference is live; a closure argument that captures what another argument writes</td><td>end the earlier borrow first; pass the captured value as the closure's parameter</td></tr>
-<tr><td><code>diag.borrow-exceeds-source</code></td><td>static</td><td><code>&amp;mut</code> taken through a shared reference</td><td>take <code>ref&lt;T, exclusive&gt;</code></td></tr>
+<tr><td><code>diag.borrow-exceeds-source</code></td><td>both</td><td><code>&amp;mut</code> taken through a shared reference; at run time, a closure that writes what it captured, called through a shared reference</td><td>take <code>ref&lt;T, exclusive&gt;</code></td></tr>
 <tr><td><code>diag.write-through-shared</code></td><td>static</td><td>assignment through a shared reference</td><td>as above</td></tr>
 <tr><td><code>diag.destroy-while-aliased</code></td><td>both</td><td><code>drop</code> or scope exit while a reference or guard is live; a reference through a guard kept past the guard</td><td>let the reference's holder end first; bind the guard as long as the reference is needed</td></tr>
 <tr><td><code>diag.move-while-aliased</code></td><td>both</td><td>a move while a reference is live</td><td>end the reference before moving</td></tr>
@@ -20741,6 +20751,7 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>CB_LIGHT</code>, <code>CB_ROOT</code>, <code>cb_lf</code>, <code>cb_seen</code></td><td>A token's kind bits; <code>cb_lf</code> is 0 in the header and shadowed by 1 at the start of a decided body, where a borrow from a vouched token is light. <code>cb_seen</code> is declared beside it there: the recorded references the body has already checked, so that each is checked at its first access and not at every one.</td></tr>
 <tr><td><code>cb_marks</code>, <code>cb_inline_off</code></td><td>For each heap one byte for each object, nonzero while a recorded path is on it; and a flag that sends every entry to the runtime (set under <code>COBALTC_RECORD</code>).</td></tr>
 <tr><td><code>cb_live_threads</code>, <code>cb_threaded</code>, <code>cb_sched_flag</code></td><td>How many threads run (1: this one is alone); whether a thread was ever started; whether a schedule runs the threads (<code>--explore</code>).</td></tr>
+<tr><td><code>cb_ret_notes</code></td><td>Whether a value being returned is noted for an unwind: from the first thread on, or from the start in a program with a destructor of its own.</td></tr>
 <tr><td><code>cb_reclaimed_entries</code>, <code>cb_reclaimed_pages</code></td><td>The count of objects over raw cells, in all and by page: the gates of the element fast paths.</td></tr>
 <tr><td><code>cb_slots_used</code></td><td>1 once any reference was stored into data: until then no cell holds one, and a copy or a deallocation has no slot to look for.</td></tr>
 <tr><td><code>cb_bins</code>, <code>cb_alloc_gate</code>, <code>cb_alloc_traced</code></td><td>The free lists of small blocks by size class; the flag that closes the inline allocation paths (a thread was started, an over-aligned block was made, a sanitizer is on, a trace records allocations); whether the replay trace records each allocation.</td></tr>
@@ -20802,6 +20813,7 @@ identifier; <code>obj</code> an object's id; <code>tok</code>, <code>root</code>
 <tr><td><code>cb_consume</code></td><td>a temporary is destroyed now, not at the statement's end</td><td>[Destroy] of the temporary</td></tr>
 <tr><td><code>cb_end_moved_out</code></td><td>a value was taken apart by a pattern</td><td>[Relocate-Out]: the container ends without destroying the parts that moved out</td></tr>
 <tr><td><code>cb_end_binding</code></td><td>a reference binding's last use</td><td>[Ref-Binding-Last-Use]: its object and path end there</td></tr>
+<tr><td><code>cb_end_owned</code></td><td>a local that may hold references ends before a local with no object bound earlier</td><td>[Block-Exit], last bound first: the binding ends as the frame's end would end it, before the earlier local's drop</td></tr>
 <tr><td><code>cb_forget_obj</code></td><td>a callee keeps a received value in a local with no object</td><td>the record ends, the value stays with the C</td></tr>
 <tr><td><code>cb_drop_local</code>, <code>cb_drop_value</code></td><td>a local with no object ends; a plain temporary holding <code>fn</code> values ends</td><td>destroys the value there as its binding's end would, from its type descriptor</td></tr>
 <tr><td><code>cb_owns</code></td><td>an assignment over a place whose type may own something</td><td>whether the value at the address owns a resource now, for [Write]'s test</td></tr>
@@ -20952,7 +20964,7 @@ point's stub registers a thread the runtime does not know on its first call.</p>
 <tbody>
 <tr><td><code>cb_entries_on</code></td><td><code>main</code>, in a program with entry points</td><td>each thread allocates from its own heap; the first thread holds the door, so a thread can arrive at any moment</td></tr>
 <tr><td><code>cb_entry_enter</code></td><td>each entry point's stub</td><td>a thread the runtime did not start is registered on its first call and released when it ends; any other goes on</td></tr>
-<tr><td><code>cb_door_out</code>, <code>cb_door_in</code>, <code>cb_entry_leave</code></td><td>a call out to C, a wait on input, a socket, a process or the clock; an entry's return</td><td>the first thread runs unlocked behind a door until a C thread arrives; it opens the door whenever it leaves the program's own code, so an arriving thread turns locking on only then</td></tr>
+<tr><td><code>cb_door_out</code>, <code>cb_door_in</code>, <code>cb_entry_leave</code></td><td>a call out to C, a wait on input, a socket, a process or the clock; an entry's return</td><td>the first thread runs unlocked behind a door until a C thread arrives; it opens the door whenever it leaves the program's own code, so an arriving thread turns locking on only then. Under a schedule (<code>cb_sched_flag</code>) every call of the program's to C passes <code>cb_door_out</code> and <code>cb_door_in</code>: the call is noted, and a thread waiting for the turn that finds the same call still running a moment later takes the turn from it, so a call that waits for another thread of the program can return</td></tr>
 </tbody>
 </table>
 <h4>The standard library's way out</h4>
@@ -21043,7 +21055,7 @@ observed, never what the program computes.</p>
 <thead><tr><th>Variable</th><th>Effect</th></tr></thead>
 <tbody>
 <tr><td><code>COBALTC_EXPLAIN=1</code></td><td>A fault's report is followed by the diagnostic's whole registry entry, as <code>cobc --explain --run</code> shows it.</td></tr>
-<tr><td><code>COBALTC_SCHEDULE_SEED=S</code></td><td>The threads run one at a time, in the order seed <code>S</code> gives, as <code>cobc --explore</code> ran them: a run that ended differently can be replayed.</td></tr>
+<tr><td><code>COBALTC_SCHEDULE_SEED=S</code></td><td>The threads run one at a time, in the order seed <code>S</code> gives, as <code>cobc --explore</code> ran them: a run that ended differently can be replayed. A call to C that lasts (some tens of milliseconds) goes on out of turn, as a socket call does.</td></tr>
 <tr><td><code>COBALTC_VERIFY=1</code> (or <code>=N</code>)</td><td>At every statement's end (or every Nth), the runtime re-derives that its object and path tables agree with each other, and stops naming the defect if they do not. A violation is a defect of the tool, never of the program.</td></tr>
 <tr><td><code>COBALTC_TRACE_EVENTS=1</code></td><td>One <code>EV</code> line on standard error for each event the compiler's elisions must not disturb: each user destructor run, the fault, an <code>exit</code>, the end.</td></tr>
 <tr><td><code>COBALTC_RECORD=full</code> or <code>check</code></td><td>Every entry goes to the runtime (<code>cb_inline_off</code>): <code>full</code> keeps the full record of references, for comparison with the light one; <code>check</code> stops where a light reference reaches something that should have recorded it.</td></tr>
